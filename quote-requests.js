@@ -4,7 +4,10 @@ const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-const REFERENCE = /^SAEL-[A-F0-9]{24}$/;
+const REFERENCE = /^SAEL-(?:[A-F0-9]{24}|\d{8}-\d{5})$/;
+const bishkekDay = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Bishkek", year: "numeric", month: "2-digit", day: "2-digit"
+});
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const UNIT_LABELS = {
   sample: { one: "проба", few: "пробы", many: "проб" },
@@ -79,62 +82,177 @@ function quoteParameters(fields, content) {
 const sha = data => crypto.createHash("sha256").update(data).digest("hex");
 async function readJson(file) { return JSON.parse(await fs.readFile(file, "utf8")); }
 
-function createQuoteStore(dataDir) {
+const MAILBOX = /^[a-z\d!#$%&'*+\/=?^_`{|}~-]+(?:\.[a-z\d!#$%&'*+\/=?^_`{|}~-]+)*@(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/i;
+const QUOTE_STAGES = ["new", "in_progress", "proposal_sent", "closed"];
+function recipients(items, required = true) {
+  if (!Array.isArray(items) || items.length > 20) throw new QuoteError(400, "quote_recipient_count");
+  const seen = new Set();
+  const rows = items.map(item => {
+    const email = typeof item?.email === "string" ? item.email.trim() : "";
+    if (email.length > 254 || /[\r\n]/.test(item?.email) || !MAILBOX.test(email) || typeof item.enabled !== "boolean") {
+      throw new QuoteError(400, "quote_recipient_invalid");
+    }
+    const key = email.toLowerCase();
+    if (seen.has(key)) throw new QuoteError(400, "quote_recipient_duplicate");
+    seen.add(key);
+    return { email, enabled: item.enabled };
+  });
+  if (required && !rows.some(row => row.enabled)) throw new QuoteError(400, "quote_recipient_required");
+  return rows;
+}
+
+async function latestRevision(dir) {
+  let names;
+  try { names = await fs.readdir(dir); }
+  catch (error) { if (error.code === "ENOENT") return null; throw error; }
+  const last = names.filter(name => /^\d{10}\.json$/.test(name)).sort().pop();
+  return last ? readJson(path.join(dir, last)) : null;
+}
+
+// One immutable, complete file per edit retains the actor and time. Linking
+// is the cross-process compare-and-swap, including after an application restart.
+async function saveRevision(dir, expected, changes, actor, updatedAt) {
+  if (!Number.isSafeInteger(expected) || expected < 0 || expected >= 9999999999) throw new QuoteError(400, "invalid_revision");
+  if (((await latestRevision(dir))?.revision || 0) !== expected) throw new QuoteError(409, "quote_revision_conflict");
+  const record = { ...changes, revision: expected + 1, updatedAt, updatedBy: actor };
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  const temp = path.join(dir, ".edit-" + crypto.randomUUID());
+  await fs.writeFile(temp, JSON.stringify(record), { flag: "wx", mode: 0o600 });
+  try { await fs.link(temp, path.join(dir, String(record.revision).padStart(10, "0") + ".json")); }
+  catch (error) {
+    if (error.code === "EEXIST") throw new QuoteError(409, "quote_revision_conflict");
+    throw error;
+  } finally { await fs.unlink(temp); }
+  return record;
+}
+
+function createQuoteStore(dataDir, now = () => new Date()) {
   const base = path.join(dataDir, "quote-requests");
+  const keys = path.join(base, ".keys");
   function directory(reference) {
     if (!REFERENCE.test(reference)) throw new QuoteError(404, "quote_not_found");
     return path.join(base, reference);
   }
-  async function status(reference) {
-    try { return (await readJson(path.join(directory(reference), "notification.json"))).delivery; }
-    catch (error) { if (error.code === "ENOENT") return "pending"; throw error; }
+  async function notification(reference) {
+    try { return await readJson(path.join(directory(reference), "notification.json")); }
+    catch (error) { if (error.code === "ENOENT") return { delivery: "pending" }; throw error; }
+  }
+  const routingDir = path.join(base, ".routing");
+  async function routing(defaultTo) {
+    const stored = await latestRevision(routingDir);
+    if (stored) return stored;
+    const addresses = String(defaultTo || "").split(/[,;\s]+/).filter(Boolean);
+    const defaults = [...new Map(addresses.map(email => [email.toLowerCase(), email])).values()];
+    return { revision: 0, recipients: defaults.map(email => ({ email, enabled: true })) };
+  }
+  async function saveRouting(input, actor) {
+    return saveRevision(routingDir, input.revision, { recipients: recipients(input.recipients) }, actor, now().toISOString());
+  }
+  async function saveWorkflow(reference, input, actor) {
+    await detail(reference);
+    if (!QUOTE_STAGES.includes(input.stage)) throw new QuoteError(400, "quote_stage_invalid");
+    if (typeof input.note !== "string" || input.note.length > 3000) throw new QuoteError(400, "quote_note_invalid");
+    const updates = { stage: input.stage, note: input.note.trim(), recipients: recipients(input.recipients, false) };
+    return saveRevision(path.join(directory(reference), "workflow"), input.revision, updates, actor, now().toISOString());
   }
   async function detail(reference) {
     try {
-      const { fingerprint, ...record } = await readJson(path.join(directory(reference), "request.json"));
-      return { ...record, delivery: await status(reference) };
+      const { fingerprint, keyHash, ...record } = await readJson(path.join(directory(reference), "request.json"));
+      const [mail, saved] = await Promise.all([notification(reference), latestRevision(path.join(directory(reference), "workflow"))]);
+      const email = record.fields.email;
+      const workflow = saved || { revision: 0, stage: "new", note: "", recipients: email ? [{ email, enabled: true }] : [] };
+      return { ...record, delivery: mail.delivery, notifiedRecipients: mail.recipients || [], rejectedRecipients: mail.rejected || [], workflow };
     } catch (error) {
       if (error.code === "ENOENT") throw new QuoteError(404, "quote_not_found");
       throw error;
     }
   }
 
+  async function nextNumber() {
+    const receivedAt = now().toISOString();
+    const day = bishkekDay.format(new Date(receivedAt)).replaceAll("-", "");
+    const prefix = "SAEL-" + day + "-";
+    let first = 1;
+    for (const entry of await fs.readdir(base, { withFileTypes: true })) {
+      if (entry.isDirectory() && entry.name.startsWith(prefix) && REFERENCE.test(entry.name)) {
+        first = Math.max(first, Number(entry.name.slice(prefix.length)) + 1);
+      }
+    }
+    return { prefix, first, receivedAt };
+  }
+
+  // All workers and later retries start at the same slot, even across midnight.
+  // A hard link publishes the complete proposal without overwriting an earlier one.
+  async function numberForKey(keyHash, temp) {
+    if (!keyHash) return nextNumber();
+    const keyFile = path.join(keys, keyHash);
+    try { return await readJson(keyFile); }
+    catch (error) { if (error.code !== "ENOENT") throw error; }
+    await fs.mkdir(keys, { recursive: true, mode: 0o700 });
+    const proposed = await nextNumber();
+    const staged = path.join(temp, "proposal");
+    await fs.writeFile(staged, JSON.stringify(proposed), { mode: 0o600 });
+    try {
+      await fs.link(staged, keyFile);
+      return proposed;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      return readJson(keyFile);
+    } finally { await fs.unlink(staged); }
+  }
+
   async function accept(fields, upload, key) {
-    const reference = "SAEL-" + sha((key || crypto.randomUUID()).toLowerCase()).slice(0, 24).toUpperCase();
-    const destination = directory(reference);
+    const keyHash = key ? sha(key.toLowerCase()) : null;
     const attachment = upload ? { filename: upload.filename, mime: upload.mime, size: upload.size } : null;
     const choices = fields.quote_items.map(({ id, quantity, unit }) => ({ id, quantity, unit }));
     const fingerprint = sha(JSON.stringify([{ ...fields, quote_items: choices }, attachment, upload ? sha(upload.content) : null]));
+    if (keyHash) {
+      // A browser may retry a submission originally accepted by the old version.
+      const legacy = "SAEL-" + keyHash.slice(0, 24).toUpperCase();
+      try {
+        const old = await readJson(path.join(directory(legacy), "request.json"));
+        if (old.fingerprint !== fingerprint) throw new QuoteError(409, "quote_key_conflict");
+        return { reference: legacy, created: false };
+      } catch (error) { if (error.code !== "ENOENT") throw error; }
+    }
     await fs.mkdir(base, { recursive: true, mode: 0o700 });
     const temp = await fs.mkdtemp(path.join(base, ".saving-"));
     try {
-      const record = { reference, receivedAt: new Date().toISOString(), fields, attachment, fingerprint };
+      const { prefix, first, receivedAt } = await numberForKey(keyHash, temp);
       if (upload) await fs.writeFile(path.join(temp, "attachment"), upload.content, { mode: 0o600 });
-      await fs.writeFile(path.join(temp, "request.json"), JSON.stringify(record), { mode: 0o600 });
-      try { await fs.rename(temp, destination); }
-      catch (error) {
-        // An identical retry can arrive on another worker before the first response reaches the browser.
-        if (!["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes(error.code)) throw error;
-        let previous;
-        try { previous = await readJson(path.join(destination, "request.json")); }
-        catch (readError) { if (readError.code === "ENOENT") throw error; throw readError; }
-        if (previous.fingerprint !== fingerprint) throw new QuoteError(409, "quote_key_conflict");
-        return { reference, created: false };
+      for (let sequence = first; sequence <= 99999; sequence++) {
+        const reference = prefix + String(sequence).padStart(5, "0");
+        const destination = directory(reference);
+        const record = { reference, receivedAt, fields, attachment, fingerprint, keyHash };
+        await fs.writeFile(path.join(temp, "request.json"), JSON.stringify(record), { mode: 0o600 });
+        try {
+          await fs.rename(temp, destination);
+          return { reference, created: true };
+        } catch (error) {
+          if (!["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes(error.code)) throw error;
+          let previous;
+          try { previous = await readJson(path.join(destination, "request.json")); }
+          catch (readError) { if (readError.code === "ENOENT") throw error; throw readError; }
+          if (keyHash && previous.keyHash === keyHash) {
+            if (previous.fingerprint !== fingerprint) throw new QuoteError(409, "quote_key_conflict");
+            return { reference, created: false };
+          }
+        }
       }
-      return { reference, created: true };
+      throw new QuoteError(503, "quote_daily_limit");
     } finally {
       // Only leaf files in our freshly allocated staging directory can exist here.
-      for (const leaf of ["attachment", "request.json"]) {
+      for (const leaf of ["attachment", "request.json", "proposal"]) {
         await fs.unlink(path.join(temp, leaf)).catch(error => { if (error.code !== "ENOENT") throw error; });
       }
       await fs.rmdir(temp).catch(error => { if (error.code !== "ENOENT") throw error; });
     }
   }
-  async function markDelivery(reference, delivery) {
+  async function markDelivery(reference, delivery, recipients = [], rejected = []) {
     const dir = directory(reference);
     const temp = path.join(dir, ".notification-" + crypto.randomUUID());
     try {
-      await fs.writeFile(temp, JSON.stringify({ delivery }), { flag: "wx", mode: 0o600 });
+      await fs.writeFile(temp, JSON.stringify({ delivery, recipients, rejected }), { flag: "wx", mode: 0o600 });
       await fs.rename(temp, path.join(dir, "notification.json"));
     } finally { await fs.unlink(temp).catch(error => { if (error.code !== "ENOENT") throw error; }); }
   }
@@ -151,8 +269,8 @@ function createQuoteStore(dataDir) {
     }
     ordered.sort((a, b) => b.time - a.time || a.name.localeCompare(b.name));
     const requests = await Promise.all(ordered.slice((page - 1) * 50, page * 50).map(async ({ name }) => {
-      const { reference, receivedAt, delivery, fields } = await detail(name);
-      return { reference, receivedAt, delivery, company: fields.company, person: fields.person, urgency: fields.urgency };
+      const { reference, receivedAt, delivery, workflow, fields } = await detail(name);
+      return { reference, receivedAt, delivery, stage: workflow.stage, company: fields.company, person: fields.person, urgency: fields.urgency };
     }));
     return { requests, page, total: refs.length };
   }
@@ -161,7 +279,7 @@ function createQuoteStore(dataDir) {
     if (!attachment) throw new QuoteError(404, "quote_attachment_not_found");
     return { ...attachment, data: await fs.readFile(path.join(directory(reference), "attachment")) };
   }
-  return { accept, detail, list, download, markDelivery };
+  return { accept, detail, list, download, markDelivery, routing, saveRouting, saveWorkflow };
 }
 
 module.exports = { QuoteError, quoteParameters, createQuoteStore, formatQuantity };

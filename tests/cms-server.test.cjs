@@ -287,6 +287,43 @@ test("public CMS snapshots support gzip and revalidation without delaying public
   assert.equal(changed.json.content.pages.length, 0);
 });
 
+test("legacy and newly published prices, service and home FAQs follow the saved editorial lifecycle", async t => {
+  const f = await fixture(t);
+  f.loginResponse(await f.request("/api/admin/setup","POST",{ token:process.env.CMS_SETUP_TOKEN, username:"admin", password:"This-is-test-Password-42" }));
+  let admin = (await f.request("/api/admin/content")).json;
+  const save = async () => {
+    const result = await f.request("/api/admin/content","PUT",admin);
+    assert.equal(result.status,200,result.json.message);
+    admin = result.json;
+    return (await f.request("/api/cms/public")).json.content;
+  };
+  for(const locale of ["ru","kg","en"])admin.content.categories[locale].prep="Preparation";
+  const legacy = {id:"existing",category:"prep",code:"P1",title:translated("Sample"),amount:"USD 3"};
+  admin.content.priceEntries.push(legacy,{...legacy,id:"quotation-line",status:"draft",title:translated("Draft price")});
+  admin.content.faqs.ru.push(["Первый вопрос","Первый ответ"]);
+  admin.content.serviceContent["public-service"].ru.faq=[["Как передать пробу?","По инструкции"]];
+  let site = await save();
+  assert.deepEqual(site.priceEntries.map(p=>p.id),["existing"]);
+  assert.equal(site.serviceContent["public-service"].ru.faq[0][1],"По инструкции");
+  let line=admin.content.priceEntries[1];
+  line.status="published";line.amount="USD 12";line.amountLocalized=translated("USD 12");
+  admin.content.faqs.ru[0][1]="Обновлённый ответ";
+  site=await save();
+  assert.equal(site.priceEntries[1].amountLocalized.kg,"USD 12");
+  assert.deepEqual(site.faqs.ru,[["Первый вопрос","Обновлённый ответ"]]);
+  admin.content.priceEntries[1].status="draft";
+  admin.content.serviceContent["public-service"].ru.faq=[];
+  admin.content.faqs.ru=[];
+  site=await save();
+  assert.equal(site.priceEntries.length,1);
+  assert.equal(admin.content.priceEntries.length,2);
+  assert.deepEqual(site.faqs.ru,[]);
+  assert.deepEqual(site.serviceContent["public-service"].ru.faq,[]);
+  admin.content.priceEntries.splice(1,1);
+  await save();
+  assert.equal(admin.content.priceEntries.length,1);
+});
+
 test("production requires HTTPS configuration and emits Secure cookie for configured public HTTPS origin", async t => {
   const f = await fixture(t); process.env.NODE_ENV = "production";
   const setup = { token: process.env.CMS_SETUP_TOKEN, username: "admin", password: "This-is-test-Password-42" };

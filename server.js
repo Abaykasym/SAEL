@@ -9,7 +9,7 @@ const nodemailer = require("nodemailer");
 
 const ROOT = __dirname;
 require("dotenv").config({ path: path.join(ROOT, ".env") });
-const PUBLIC_ROOT = fs.existsSync(path.join(ROOT, "public", "index.html")) ? path.join(ROOT, "public") : ROOT;
+const PUBLIC_ROOT = fs.existsSync(path.join(ROOT, "public", "styles.css")) ? path.join(ROOT, "public") : ROOT;
 const ADMIN_DIR = fs.existsSync(path.join(PUBLIC_ROOT,"admin","index.html")) ? "admin/" : "";
 const { createCms } = require("./cms-server");
 const { QuoteError, quoteParameters, createQuoteStore, formatQuantity } = require("./quote-requests");
@@ -17,8 +17,10 @@ const cms = createCms({root:ROOT,publicRoot:PUBLIC_ROOT,seed:JSON.parse(fs.readF
 const quoteStore = createQuoteStore(cms.dataDir);
 const { createAssistant } = require("./assistant-server");
 const { createAnswerer } = require("./assistant-ai");
-const { renderSiteAssets } = require("./site-assets");
-const assistant = createAssistant({root:ROOT,getContent:cms.getContent,authorizeAdmin:cms.authorizeAdmin,answer:createAnswerer({root:ROOT}),aiConfigured:()=>!!process.env.OPENAI_API_KEY,notify:notifyAssistantHandoff});
+const { createPublicPages } = require("./public-pages");
+const templatesDir = path.join(ROOT,"templates");
+const handlePublicPage = createPublicPages(fs.existsSync(templatesDir) ? templatesDir : PUBLIC_ROOT, cms.readSnapshot);
+const assistant = createAssistant({root:ROOT,getContent:cms.readSnapshot,authorizeAdmin:cms.authorizeAdmin,answer:createAnswerer({root:ROOT}),aiConfigured:()=>!!process.env.OPENAI_API_KEY,notify:notifyAssistantHandoff});
 const PORT = Number(process.env.PORT || 8020);
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 1024 * 1024;
@@ -35,6 +37,8 @@ const PUBLIC_FILES = new Map([
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/service-details.css", ["service-details.css", "text/css; charset=utf-8"]],
   ["/service-content.js", ["service-content.js", "text/javascript; charset=utf-8"]],
+  ["/site-routes.js", ["site-routes.js", "text/javascript; charset=utf-8"]],
+  ["/analytics.js", ["analytics.js", "text/javascript; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/quote-builder.js", ["quote-builder.js", "text/javascript; charset=utf-8"]],
   ["/price-translations.js", ["price-translations.js", "text/javascript; charset=utf-8"]],
@@ -267,7 +271,7 @@ function validateRequest(fields, upload, content) {
   return normalized;
 }
 
-function mailConfiguration() {
+function mailConfiguration(recipient = process.env.SAEL_QUOTE_TO) {
   const port = Number(process.env.SMTP_PORT || 587);
   const config = {
     host: process.env.SMTP_HOST,
@@ -275,9 +279,9 @@ function mailConfiguration() {
     secure: process.env.SMTP_SECURE === "true" || port === 465,
     auth: process.env.SMTP_USER && process.env.SMTP_PASS ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
     from: process.env.SAEL_FROM,
-    to: process.env.SAEL_QUOTE_TO
+    to: recipient
   };
-  if (!config.host || !config.from || !config.to || !config.auth) throw new HttpError(503, "mail_not_configured");
+  if (!config.host || !config.from || !config.to?.length || !config.auth) throw new HttpError(503, "mail_not_configured");
   return config;
 }
 
@@ -302,8 +306,8 @@ function requestText(reference,fields) {
   ].join("\n");
 }
 
-async function deliverRequest(reference, fields, upload) {
-  const mail = mailConfiguration();
+async function deliverRequest(reference, fields, upload, recipients) {
+  const mail = mailConfiguration(recipients);
   const transporter = nodemailer.createTransport({
     host: mail.host,
     port: mail.port,
@@ -316,14 +320,17 @@ async function deliverRequest(reference, fields, upload) {
   });
   const safeCompany = fields.company.replace(/[\r\n]+/g, " ").slice(0, 100);
   const attachments = upload ? [{ filename: upload.filename, content: upload.content, contentType: upload.mime }] : [];
-  await transporter.sendMail({
-    from: mail.from,
-    to: mail.to,
-    replyTo: { name: fields.person.replace(/[\r\n]+/g, " "), address: fields.email },
-    subject: `Заявка на КП · ${reference} — ${safeCompany}`,
-    text: requestText(reference,fields),
-    attachments
-  });
+  let result, staffError;
+  try {
+    result = await transporter.sendMail({
+      from: mail.from,
+      to: mail.to,
+      replyTo: { name: fields.person.replace(/[\r\n]+/g, " "), address: fields.email },
+      subject: `Заявка на КП · ${reference} — ${safeCompany}`,
+      text: requestText(reference,fields),
+      attachments
+    });
+  } catch (error) { staffError = error; }
 
   try {
     const confirmation = {
@@ -340,6 +347,8 @@ async function deliverRequest(reference, fields, upload) {
   } catch {
     console.error("customer_confirmation_failed");
   }
+  if (staffError) throw staffError;
+  return result?.rejected || [];
 }
 
 async function notifyAssistantHandoff({conversation,contact,content}) {
@@ -372,9 +381,15 @@ async function handleQuoteRequest(req, res) {
     sendJson(res, 200, { ok: true, reference });
     if (created) {
       let delivery = "sent";
-      try { await deliverRequest(reference, normalized, upload); }
+      let recipients = [], rejected = [];
+      try {
+        const config = await quoteStore.routing(process.env.SAEL_QUOTE_TO);
+        recipients = config.recipients.filter(row => row.enabled).map(row => row.email);
+        rejected = await deliverRequest(reference, normalized, upload, recipients);
+        if (rejected.length) delivery = "partial";
+      }
       catch { delivery = "failed"; console.error("quote_notification_failed", reference); }
-      await quoteStore.markDelivery(reference, delivery).catch(() => console.error("quote_notification_status_failed", reference));
+      await quoteStore.markDelivery(reference, delivery, recipients, rejected).catch(() => console.error("quote_notification_status_failed", reference));
     }
   } catch (error) {
     if (error instanceof HttpError || error instanceof QuoteError) {
@@ -389,8 +404,20 @@ async function handleQuoteRequest(req, res) {
 
 async function handleAdminQuoteRequest(req, res, pathname) {
   try {
-    const user = await cms.authorizeAdmin(req, false);
+    const user = await cms.authorizeAdmin(req, req.method !== "GET");
     if (user.role !== "admin") throw new QuoteError(403, "forbidden_role");
+    if (pathname === "/api/admin/quote-requests/routing") {
+      if (req.method === "GET") sendJson(res, 200, await quoteStore.routing(process.env.SAEL_QUOTE_TO));
+      else if (req.method === "POST") sendJson(res, 200, await quoteStore.saveRouting(await cms.readJsonBody(req), user.username));
+      else throw new QuoteError(405, "method_not_allowed");
+      return;
+    }
+    const workflow = pathname.match(/^\/api\/admin\/quote-requests\/([^/]+)\/workflow$/);
+    if (workflow) {
+      if (req.method !== "POST") throw new QuoteError(405, "method_not_allowed");
+      sendJson(res, 200, await quoteStore.saveWorkflow(workflow[1], await cms.readJsonBody(req), user.username));
+      return;
+    }
     if (req.method !== "GET") throw new QuoteError(405, "method_not_allowed");
     if (pathname === "/api/admin/quote-requests") {
       const page = Number(new URL(req.url, "http://localhost").searchParams.get("page") ?? 1);
@@ -398,7 +425,7 @@ async function handleAdminQuoteRequest(req, res, pathname) {
       sendJson(res, 200, await quoteStore.list(page));
       return;
     }
-    const match = pathname.match(/^\/api\/admin\/quote-requests\/(SAEL-[0-9A-F]{24})(\/attachment)?$/);
+    const match = pathname.match(/^\/api\/admin\/quote-requests\/([^/]+)(\/attachment)?$/);
     if (!match) throw new QuoteError(404, "quote_not_found");
     if (match[2]) {
       const file = await quoteStore.download(match[1]);
@@ -413,18 +440,8 @@ async function handleAdminQuoteRequest(req, res, pathname) {
     }
   } catch (error) {
     if (error.status && error.code) sendJson(res, error.status, { error: error.code });
-    else { console.error("quote_inbox_read_failed"); sendJson(res, 503, { error: "quote_storage_unavailable" }); }
+    else { console.error("quote_inbox_operation_failed"); sendJson(res, 503, { error: "quote_storage_unavailable" }); }
   }
-}
-
-function publicPageOrigin(req) {
-  const configured = process.env.PUBLIC_ORIGIN || process.env.CMS_PUBLIC_ORIGIN;
-  const host = req.headers.host || "";
-  if (!configured && !/^[a-z0-9.\-:\[\]]+$/i.test(host)) return "";
-  try {
-    const url = new URL(configured || (req.socket.encrypted ? "https://" : "http://") + host);
-    return ["http:", "https:"].includes(url.protocol) ? url.origin : "";
-  } catch { return ""; }
 }
 
 function serveStatic(req, res, pathname) {
@@ -446,14 +463,6 @@ function serveStatic(req, res, pathname) {
       res.statusCode = 500;
       res.end("Server error");
       return;
-    }
-    if (["index.html", "about.html", "service.html", "page.html"].includes(filename)) {
-      try {
-        const snapshot = await cms.getContent();
-        content = Buffer.from(renderSiteAssets(content.toString("utf8"), snapshot.content, publicPageOrigin(req)));
-      } catch {
-        // The public page remains available with bundled defaults when CMS data is unavailable.
-      }
     }
     res.statusCode = 200;
     res.setHeader("Content-Type", type);
@@ -491,7 +500,13 @@ const server = http.createServer(async (req, res) => {
     void handleQuoteRequest(req, res);
     return;
   }
-  serveStatic(req, res, pathname);
+  try {
+    if (await handlePublicPage(req,res,new URL(req.url,"http://localhost"))) return;
+    serveStatic(req, res, pathname);
+  } catch (error) {
+    console.error("public_route_failed", error.code || error.name);
+    if (!res.headersSent) sendJson(res,503,{error:"temporarily_unavailable"}); else res.end();
+  }
 });
 
 server.headersTimeout = 15000;

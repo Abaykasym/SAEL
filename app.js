@@ -317,10 +317,17 @@ const iconPaths = {
 };
 let locale = "ru";
 try { const saved = localStorage.getItem("sael-locale"); if (Object.hasOwn(copy, saved)) locale = saved; } catch {}
+const servedLocale = document.documentElement.dataset.siteLocale;
+if (Object.hasOwn(copy, servedLocale)) locale = servedLocale;
+const servedTitle = document.title;
+const servedDescription = document.querySelector('meta[name="description"]')?.content;
 function t(key) {
   return copy[locale][key] || (key.startsWith("rfq.") ? window.saelQuoteText?.[locale]?.[key.slice(4)] : "") || copy.ru[key] || key;
 }
 let quoteBuilder;
+function waitingForPublishedPrices() {
+  return (location.protocol === "http:" || location.protocol === "https:") && !window.saelCmsContent;
+}
 function escapeText(value) { return String(value ?? "").replace(/[&<>"']/g,function(char){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char];}); }
 function priceDetail(item) { return item.detailLocalized?.[locale] ?? window.saelPriceTranslations?.details[item.detail]?.[locale] ?? item.detail; }
 function priceAmount(item) {
@@ -433,7 +440,7 @@ function renderDetail() {
   const detail = document.getElementById("detail-content");
   const title = document.getElementById("detail-title");
   if (!detail || !title) return;
-  const service = services.find(function(s){return s.id===new URLSearchParams(location.search).get("service");}) || services[0];
+  const service = services.find(function(s){return s.id===(window.saelRoutes?.parse(location.pathname)?.serviceId || new URLSearchParams(location.search).get("service"));}) || services[0];
   if (!service) { title.textContent=t("nav.services"); detail.replaceChildren(); return; }
   const ui = servicePageUi[locale];
   const page = window.saelServiceContent?.[service.id]?.[locale] || {
@@ -519,10 +526,12 @@ function applyLocale(next) {
   locale = copy[next] ? next : "ru";
   try { localStorage.setItem("sael-locale",locale); } catch {}
   document.documentElement.lang = locale === "kg" ? "ky" : locale;
-  document.querySelectorAll("[data-i18n]").forEach(function(el){const value=t(el.dataset.i18n);if(value)el.innerHTML=value;});
-  document.querySelectorAll("[data-i18n-placeholder]").forEach(function(el){el.placeholder=t(el.dataset.i18nPlaceholder);});
-  document.querySelectorAll("[data-i18n-aria]").forEach(function(el){el.setAttribute("aria-label",t(el.dataset.i18nAria));});
-  document.querySelectorAll("[data-i18n-alt]").forEach(function(el){el.alt=t(el.dataset.i18nAlt);});
+  if (!servedLocale || window.saelCmsContent) {
+    document.querySelectorAll("[data-i18n]").forEach(function(el){const value=t(el.dataset.i18n);if(value)el.innerHTML=value;});
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(function(el){el.placeholder=t(el.dataset.i18nPlaceholder);});
+    document.querySelectorAll("[data-i18n-aria]").forEach(function(el){el.setAttribute("aria-label",t(el.dataset.i18nAria));});
+    document.querySelectorAll("[data-i18n-alt]").forEach(function(el){el.alt=t(el.dataset.i18nAlt);});
+  }
   document.querySelectorAll("[data-lang]").forEach(function(btn){const active=btn.dataset.lang===locale;btn.classList.toggle("is-active",active);btn.setAttribute("aria-pressed",active?"true":"false");});
   document.title = {ru:"SAEL — независимая аналитическая лаборатория",kg:"SAEL — көз карандысыз аналитикалык лаборатория",en:"SAEL — independent analytical laboratory"}[locale];
   document.querySelector('meta[name="description"]').content = {
@@ -530,10 +539,30 @@ function applyLocale(next) {
     kg:"SAEL көз карандысыз аналитикалык лабораториясы. Кыргызстанда геохимиялык, металлургиялык, экологиялык жана инспекциялык изилдөөлөр.",
     en:"SAEL independent analytical laboratory. Geochemical, metallurgical, environmental and inspection services in Kyrgyzstan."
   }[locale];
-  renderServices(); renderProcess(); renderClientSteps(); renderFaq(); renderPrice(); renderSearchResults(); renderDetail(); renderAbout();
+  if (!servedLocale || window.saelCmsContent) {
+    renderServices(); renderProcess(); renderClientSteps(); renderFaq(); renderPrice(); renderSearchResults(); renderDetail(); renderAbout();
+  }
+  if (waitingForPublishedPrices()) {
+    const count = document.getElementById("price-catalog-count");
+    if (count) count.textContent = "—";
+    const prompt = document.getElementById("price-prompt");
+    if (prompt) prompt.textContent = {
+      ru: "Пока каталог загружается, вы можете описать задачу в заявке на КП.",
+      kg: "Каталог жүктөлгөнчө, коммерциялык сунуш алуу үчүн өтүнмөдө тапшырмаңызды жазыңыз.",
+      en: "While the catalogue loads, you can describe your project in the quotation form."
+    }[locale];
+  }
+  if (servedLocale) { document.title = servedTitle; document.querySelector('meta[name="description"]').content = servedDescription; }
   document.querySelector('meta[property="og:title"]')?.setAttribute("content",document.title);
   document.querySelector('meta[property="og:description"]')?.setAttribute("content",document.querySelector('meta[name="description"]')?.content || "");
   window.saelCmsRender?.(locale);
+  if (servedLocale) {
+    for (const link of document.querySelectorAll("a[href]")) {
+      const href = link.getAttribute("href");
+      const next = window.saelRoutes.localLink(href,locale,location.pathname + location.search);
+      if (next !== href) link.setAttribute("href",next);
+    }
+  }
   bindFaqAccordions();
   quoteBuilder?.render();
   document.querySelectorAll("#price-filter option[data-category]").forEach(function(opt){opt.textContent=categories[locale][opt.dataset.category];});
@@ -544,6 +573,8 @@ await (window.saelCmsReady || Promise.resolve());
 let appliedSnapshot = window.saelCmsContent;
 function applyPublishedContent() {
   window.saelCmsApply?.({copy,services,servicePhotos,priceEntries,categories,processSteps,clientSteps,faqs});
+  // The bundled price list is for the local file preview. HTTP visitors order from the published CMS catalogue.
+  if (waitingForPublishedPrices()) priceEntries.length = 0;
   for (const lang of ["ru","kg","en"]) for (const key of Object.keys(servicePageUi[lang])) {
     if (copy[lang]["serviceUi."+key] !== undefined) servicePageUi[lang][key]=copy[lang]["serviceUi."+key];
   }
@@ -551,7 +582,12 @@ function applyPublishedContent() {
   priceCatalogCategories=Object.keys(categories.ru).filter(category=>priceEntries.some(item=>item.category===category));
 }
 applyPublishedContent();
-document.querySelectorAll("[data-lang]").forEach(function(btn){btn.addEventListener("click",function(){applyLocale(btn.dataset.lang);});});
+document.querySelectorAll("[data-lang]").forEach(function(btn){btn.addEventListener("click",function(){
+  if (servedLocale && btn.dataset.lang !== locale) {
+    const route = window.saelRoutes.parse(location.pathname) || { kind:"home" };
+    location.assign(window.saelRoutes.address(route,btn.dataset.lang) + location.search + location.hash);
+  } else applyLocale(btn.dataset.lang);
+});});
 const year = document.getElementById("year"); if (year) year.textContent = new Date().getFullYear();
 const menuToggle = document.querySelector(".menu-toggle");
 const mainNav = document.getElementById("main-nav");
@@ -586,6 +622,7 @@ window.addEventListener("resize",function() {
 const filterSelect = document.getElementById("price-filter");
 function fillPriceFilter(chosen) {
   if (!filterSelect) return;
+  filterSelect.disabled = waitingForPublishedPrices();
   filterSelect.querySelectorAll("option[data-category]").forEach(option => option.remove());
   priceCatalogCategories.forEach(function(cat) {
     const option = document.createElement("option");
@@ -604,9 +641,11 @@ if (filterSelect) {
 }
 window.addEventListener("sael:cms-update", function () {
   if (window.saelCmsContent && window.saelCmsContent !== appliedSnapshot) {
+    const hadPublishedPrices = Boolean(appliedSnapshot);
     appliedSnapshot = window.saelCmsContent;
     applyPublishedContent();
-    fillPriceFilter(filterSelect?.value);
+    const firstCategory = hadPublishedPrices ? "" : new URLSearchParams(location.search).get("category");
+    fillPriceFilter(filterSelect?.value || firstCategory);
     applyLocale(locale);
   } else {
     window.saelCmsRender?.(locale);
@@ -718,6 +757,7 @@ requestForm?.addEventListener("submit", async function(event) {
     const result = await response.json().catch(() => null);
     if (response.ok && result?.ok === true) {
       show(t("rfq.accepted") + (result.reference ? " " + t("rfq.reference") + " " + result.reference + "." : ""));
+      if (result.reference) window.dispatchEvent(new Event("sael:quote-accepted"));
       requestForm.reset();
       quoteBuilder?.reset();
       previousAttempt = null;

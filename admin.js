@@ -5,6 +5,7 @@
   const clone = value => JSON.parse(JSON.stringify(value));
   const uid = prefix => (prefix || "item") + "-" + (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10));
   const langs = ["ru", "kg", "en"];
+  const publicationViews = new Set(["priceEntries","documents","equipment","partners","menus"]);
   const state = { content:null, revision:null, csrf:"", user:null, view:"overview", lang:"ru", item:null, menu:"header", sectionPage:"all", dirty:false, busy:false, query:"", copyGroup:"hero", media:[], mediaPath:null, setup:false, setupAvailable:false, totpSecret:null, totpUrl:null, pendingDraft:null };
   const nav = [
     ["overview","Обзор","◫","РАБОЧЕЕ ПРОСТРАНСТВО"],["pages","Страницы","▤"],["sections","Разделы страниц","▥"],["menus","Меню и навигация","☷"],["copy","Тексты сайта","T"],
@@ -32,7 +33,11 @@
   }
   function titleFor(view) { return view==="assistantKnowledge"?"База знаний помощника":view==="priceCategories"?"Направления прайса":nav.find(item=>item[0]===view)?.[1] || view; }
   const siteImageLabels = { favicon: "Значок вкладки (favicon)", shareImage: "Обложка для ссылок в соцсетях", avatar: "Портрет помощника" };
-  function labelFor(key) { return labels[key] || specialLabels[key] || siteImageLabels[key] || String(key).replace(/([a-z])([A-Z])/g,"$1 $2"); }
+  function labelFor(key) {
+    if(key==="seoTitle")return "Заголовок для поиска";
+    if(key==="seoDescription")return "Описание для поиска";
+    return labels[key] || specialLabels[key] || siteImageLabels[key] || String(key).replace(/([a-z])([A-Z])/g,"$1 $2");
+  }
   function local(value) { return value && typeof value==="object" && !Array.isArray(value) ? value[state.lang] || value.ru || value.en || "" : value; }
   function read(path) { return path.reduce((value,key)=>value == null ? undefined : value[key],state.content); }
   function write(path,value) {
@@ -154,14 +159,22 @@
     '<div class="stat-grid">'+[["pages","Страницы сайта"],["services","Направления услуг"],["priceEntries","Позиций в прайсе"],["documents","Документы"]].map(([key,name])=>'<button type="button" class="stat-card" data-action="navigate" data-view="'+key+'"><strong>'+(c[key]?.length||0)+'</strong><span>'+name+' <span aria-hidden="true" >↗</span></span></button>').join("")+'</div>'+
     '<div class="overview-grid"><section class="panel"><h3>Быстрые действия</h3><div class="quick-grid">'+[["pages","＋","Добавить страницу","new-page"],["copy","T","Изменить тексты","navigate"],["priceEntries","≡","Обновить прайс","navigate"],["media","▧","Загрузить документ или фото","navigate"],["menus","☷","Настроить меню","navigate"],["settings","⚙","Обновить контакты","navigate"]].map(([view,icon,name,action])=>'<button type="button" class="quick-action" data-action="'+action+'" data-view="'+view+'"><span aria-hidden="true">'+icon+'</span>'+name+'</button>').join("")+'</div></section><section class="panel"><h3>Перед публикацией</h3><div class="check-row"><span class="check-dot"></span><div>Изменения сохраняются на сервере.<br><span class="muted">Закрытие браузера не удалит сохранённые материалы.</span></div></div><div class="check-row"><span class="check-dot '+(missing?"warning":"")+'"></span><div>Проверьте версии RU / KG / EN.<br><span class="muted">'+(missing?"Есть опубликованные страницы без заголовков на всех языках.":"Заполните перевод для каждого нового материала.")+'</span></div></div><div class="check-row"><span class="check-dot warning"></span><div>Сохраните резервную копию перед большими правками.<br><button type="button" class="text-button" data-action="export">Скачать копию контента</button></div></div><div class="check-row"><span class="check-dot"></span><div>Просматривайте результат на сайте.<br><a class="button-link" href="/" target="_blank" rel="noopener">Открыть главную ↗</a></div></div></section></div>';
   }
-  function collectionPath() { if(state.view==="assistantKnowledge")return["assistant","knowledge"];if(state.view==="menus")return["menus",state.menu];if(state.view==="faqs")return["faqs",state.lang];return[state.view]; }
+  function collectionPath() {
+    if(state.view==="assistantKnowledge")return["assistant","knowledge"];
+    if(state.view==="menus")return["menus",state.menu];
+    if(state.view==="faqs")return state.faqService?["serviceContent",state.faqService,state.lang,"faq"]:["faqs",state.lang];
+    return[state.view];
+  }
   function records() { return read(collectionPath())||[]; }
   function recordName(item,index) { if(Array.isArray(item))return String(item[0]||"Новый вопрос");return String(local(item.title)||local(item.name)||local(item.label)||item.model||item.id||"Материал "+(index+1)); }
   function statusBadge(item) { const status=item.status || (item.enabled===false?"draft":"published");return '<span class="status-pill '+(status==="draft"?"draft":"")+'">'+(status==="draft"?"Черновик / скрыто":"Опубликовано")+'</span>'; }
   function completeness(item) { const value=item.title||item.name||item.label;return value&&typeof value==="object"?'<span class="lang-completeness">'+langs.map(lang=>'<span class="'+(!value[lang]?"missing":"")+'">'+lang.toUpperCase()+'</span>').join("")+'</span>':""; }
   function collection() {
+    if(state.view==="faqs"&&state.faqService&&!state.content.services.some(s=>s.id===state.faqService))state.faqService="";
     if(state.view==="assistantKnowledge")ensureAssistant();
-    const sectionFilter=state.view==="sections"?'<select id="section-page-filter" aria-label="Страница разделов"><option value="all">Все страницы</option>'+(state.content.pages||[]).map(page=>'<option value="'+esc(page.id)+'" '+(state.sectionPage===page.id?"selected":"")+'>'+esc(local(page.title)||page.slug||page.id)+'</option>').join("")+'</select>':"";
+    let sectionFilter="";
+    if(state.view==="sections")sectionFilter='<select id="section-page-filter" aria-label="Страница разделов"><option value="all">Все страницы</option>'+(state.content.pages||[]).map(page=>'<option value="'+esc(page.id)+'" '+(state.sectionPage===page.id?"selected":"")+'>'+esc(local(page.title)||page.slug||page.id)+'</option>').join("")+'</select>';
+    if(state.view==="faqs")sectionFilter='<label>Страница <select id="faq-page-filter"><option value="">Главная</option>'+state.content.services.map(service=>'<option value="'+esc(service.id)+'" '+(state.faqService===service.id?"selected":"")+'>'+esc(local(service.name)||service.id)+'</option>').join("")+'</select></label>';
     const extras=state.view==="assistantKnowledge"?assistantTabs("knowledge")+'<div class="knowledge-intro"><div><p class="eyebrow">ОБУЧЕНИЕ НА МАТЕРИАЛАХ SAEL</p><h2>Утверждённые ответы для клиентов</h2><p>Помощник использует услуги, прайс и FAQ сайта. Добавьте сюда дополнительные ответы и инструкции для посетителей. Опубликованные материалы попадут в базу знаний после сохранения.</p></div><span class="knowledge-symbol" aria-hidden="true">✦</span></div>':state.view==="menus"?'<div class="tabs"><button type="button" data-action="menu-tab" data-menu="header" class="'+(state.menu==="header"?"active":"")+'">Верхнее меню</button><button type="button" data-action="menu-tab" data-menu="footer" class="'+(state.menu==="footer"?"active":"")+'">Меню в подвале</button></div>':state.view==="priceEntries"?'<div class="tabs"><button type="button" class="active">Позиции прайса</button><button type="button" data-action="navigate" data-view="priceCategories">Направления</button></div>':"";
     const notes={sections:"Порядок строк определяет порядок разделов на выбранной странице. Выключенный раздел скрыт на сайте. В новые разделы можно добавлять заголовки, текст, изображения и кнопки.",menus:"Добавляйте ссылки на страницы и разделы сайта. Используйте стрелки для изменения порядка пунктов.",pages:"Создавайте новые страницы, редактируйте заголовки и содержание. Черновики не публикуются на сайте.",faqs:"Вопросы и ответы редактируются отдельно для каждого языка.",images:"Заменяйте фотографии и логотипы в указанных областях сайта через медиатеку.",services:"Редактор включает карточку услуги и подробное содержание её страницы.",priceEntries:"Цены, коды и условия задаются для каждой позиции. Направления можно менять во вкладке «Направления»."};
     return extras+'<div class="toolbar"><div class="toolbar-left">'+sectionFilter+'<input id="collection-search" class="search-input" type="search" placeholder="Найти материал…" aria-label="Найти материал" value="'+esc(state.query)+'"></div><div class="toolbar-right">'+languageSwitch()+'<button type="button" class="button primary small" data-action="new-record">＋ Добавить</button></div></div>'+(notes[state.view]?'<p class="toolbar-note">'+notes[state.view]+'</p>':"")+
@@ -169,7 +182,7 @@
   }
   function recordRows() {
     return records().map((item,index)=>{if(state.view==="sections"&&state.sectionPage!=="all"&&item.page!==state.sectionPage)return "";const name=recordName(item,index),sub=item.slug?"/"+item.slug:item.url||item.code||item.category||item.selector||"",photo=safeUrl(item.photo||item.logo||item.src,true),query=(name+" "+sub).toLocaleLowerCase("ru");
-      return '<tr data-record-row data-search="'+esc(query)+'"><td class="order-cell">'+String(index+1).padStart(2,"0")+'</td><td><div class="record-title-cell">'+(photo?'<img class="record-thumb" src="'+esc(photo)+'" alt="">':"")+'<div><button type="button" class="record-title" data-action="edit-record" data-index="'+index+'">'+esc(name)+'</button>'+(sub?'<small class="record-subtitle">'+esc(sub)+'</small>':"")+'</div></div></td><td class="hide-mobile">'+(Array.isArray(item)?"":completeness(item)+(item.status||Object.hasOwn(item,"enabled")?" "+statusBadge(item):""))+'</td><td><div class="row-actions"><button class="move-row" type="button" data-action="move-record" data-index="'+index+'" data-direction="-1" aria-label="Поднять '+esc(name)+'" '+(index===0?"disabled":"")+'>↑</button><button class="move-row" type="button" data-action="move-record" data-index="'+index+'" data-direction="1" aria-label="Опустить '+esc(name)+'" '+(index===records().length-1?"disabled":"")+'>↓</button><button class="edit-button" type="button" data-action="edit-record" data-index="'+index+'">Изменить</button><button type="button" data-action="duplicate-record" data-index="'+index+'" aria-label="Дублировать '+esc(name)+'">⧉</button><button type="button" data-action="delete-record" data-index="'+index+'" aria-label="Удалить '+esc(name)+'">×</button></div></td></tr>';
+      return '<tr data-record-row data-search="'+esc(query)+'"><td class="order-cell">'+String(index+1).padStart(2,"0")+'</td><td><div class="record-title-cell">'+(photo?'<img class="record-thumb" src="'+esc(photo)+'" alt="">':"")+'<div><button type="button" class="record-title" data-action="edit-record" data-index="'+index+'">'+esc(name)+'</button>'+(sub?'<small class="record-subtitle">'+esc(sub)+'</small>':"")+'</div></div></td><td class="hide-mobile">'+(Array.isArray(item)?"":completeness(item)+(publicationViews.has(state.view)||item.status||Object.hasOwn(item,"enabled")?" "+statusBadge(item):""))+'</td><td><div class="row-actions"><button class="move-row" type="button" data-action="move-record" data-index="'+index+'" data-direction="-1" aria-label="Поднять '+esc(name)+'" '+(index===0?"disabled":"")+'>↑</button><button class="move-row" type="button" data-action="move-record" data-index="'+index+'" data-direction="1" aria-label="Опустить '+esc(name)+'" '+(index===records().length-1?"disabled":"")+'>↓</button><button class="edit-button" type="button" data-action="edit-record" data-index="'+index+'">Изменить</button><button type="button" data-action="duplicate-record" data-index="'+index+'" aria-label="Дублировать '+esc(name)+'">⧉</button><button type="button" data-action="delete-record" data-index="'+index+'" aria-label="Удалить '+esc(name)+'">×</button></div></td></tr>';
     }).join("");
   }
   function previewUrl(item) {
@@ -181,9 +194,14 @@
   function recordEditor() {
     const list=records(),item=list[state.item];if(!item){state.item=null;return collection();}
     const path=[...collectionPath(),state.item],preview=previewUrl(item);
-    const asideKeys=Array.isArray(item)?[]:["id","status","slug","kind","serviceId"].filter(key=>Object.hasOwn(item,key));
-    const mainKeys=Array.isArray(item)?null:Object.keys(item).filter(key=>!asideKeys.includes(key));
-    const main=Array.isArray(item)?field(item,path,state.view==="faqs"?"Вопрос и ответ":"Материал",0):mainKeys.map(key=>field(item[key],[...path,key],key==="title"&&state.view==="sections"&&!String(item.id).startsWith("cms-")?"Название раздела в панели":labelFor(key),0)).join("");
+    if(state.view==="pages")for(const key of ["seoTitle","seoDescription"])item[key]??={ru:"",kg:"",en:""};
+    if(publicationViews.has(state.view))item.status??=item.enabled===false?"draft":"published";
+    const asideKeys=Array.isArray(item)?[]:["id","status","slug","kind","serviceId"].filter(key=>Object.hasOwn(item,key)||key==="status"&&publicationViews.has(state.view));
+    const mainKeys=Array.isArray(item)?[]:Object.keys(item).filter(key=>!asideKeys.includes(key));
+    let main;
+    if(state.view==="priceEntries") main=priceFields(item,path);
+    else if(Array.isArray(item)) main=field(item,path,state.view==="faqs"?"Вопрос и ответ":"Материал",0);
+    else main=mainKeys.map(key=>field(item[key],[...path,key],key==="title"&&state.view==="sections"&&!String(item.id).startsWith("cms-")?"Название раздела в панели":labelFor(key),0)).join("");
     let extra="";
     if(state.view==="services"&&state.content.serviceContent?.[item.id])extra='<section class="editor-card"><h2>Подробная страница услуги</h2><p class="editor-help">Описание, методы, требования, показатели и вопросы для выбранного языка.</p>'+field(state.content.serviceContent[item.id],["serviceContent",item.id],"Содержание страницы",0)+'</section>';
     if(state.view==="sections")extra=nativeSectionEditor(item);
@@ -203,11 +221,16 @@
       if(target==="faq")fields+=field(state.content.faqs[lang],["faqs",lang],"Вопросы и ответы",0);
       const destination={services:"services",quality:"documents",equipment:"equipment",price:"priceEntries",partners:"partners"}[target];if(destination)links.push(destination);
     }else if(page?.kind==="about"){
-      const keys={"company-overview":["overviewTitle","overview"],"company-history":["historyTitle","timeline"],"company-services":["capabilitiesTitle","capabilities"],equipment:["equipmentTitle","equipmentIntro"],"company-quality":["qualityTitle","qualityText","qualityBullets"]}[target];
+      const keys={"company-overview":["overviewTitle","overview"],"company-history":["historyTitle","timeline"],"company-services":["capabilitiesTitle","capabilities"],equipment:["equipmentTitle","equipmentIntro"],"company-quality":["qualityTitle","qualityText","qualityBullets"],"company-next":["ctaTitle","ctaText"]}[target];
       if(!keys)return"";fields=keys.filter(key=>Object.hasOwn(state.content.aboutContent[lang],key)).map(key=>field(state.content.aboutContent[lang][key],["aboutContent",lang,key],labelFor(key),0)).join("");if(target==="equipment")links.push("equipment");
     }else if(page?.kind==="service"){
-      const keys={"detail-overview":["overviewTitle","overview","facts"],"detail-methods":["methodsTitle","methods"],"detail-samples":["sampleTags","requirements"],"detail-pricing":["note"],"detail-faq":["faq"]}[target],detail=state.content.serviceContent?.[page.serviceId]?.[lang];
-      if(!keys||!detail)return"";fields=keys.filter(key=>Object.hasOwn(detail,key)).map(key=>field(detail[key],["serviceContent",page.serviceId,lang,key],labelFor(key),0)).join("");if(target==="detail-pricing")links.push("priceEntries");
+      const keys={"detail-overview":["overviewTitle","overview","facts"],"detail-methods":["methodsTitle","methods"],"detail-samples":["sampleTags","requirements"],"detail-result":["result"],"detail-pricing":["note"],"detail-faq":["faq"]}[target],detail=state.content.serviceContent?.[page.serviceId]?.[lang];
+      const details=target==="detail-pricing"?[]:target==="detail-samples"?[...keys,"note"]:keys||[];
+      if(detail)fields=details.filter(key=>Object.hasOwn(detail,key)).map(key=>field(detail[key],["serviceContent",page.serviceId,lang,key],labelFor(key),0)).join("");
+      const uiKeys={"detail-next":["nextTitle","nextText"],"detail-related":["relatedEyebrow","relatedTitle"],"detail-pricing":["priceTitle","priceIntro","inspectionPriceIntro","priceExamples","priceMore"],"detail-faq":["faqTitle"],"detail-result":["resultKicker","resultTitle","qualityLink"]}[target]||[];
+      const uiFields=uiKeys.map(key=>"serviceUi."+key).filter(key=>Object.hasOwn(state.content.copy[lang],key)).map(key=>field(state.content.copy[lang][key],["copy",lang,key],labelFor(key.split(".")[1]),0)).join("");
+      if(uiFields)fields+='<p class="editor-help">Общие подписи для страниц всех услуг</p>'+uiFields;
+      if(target==="detail-pricing")links.push("priceEntries");
     }
     if(!fields&&!links.length)return"";
     return '<section class="editor-card"><h2>Содержание раздела · '+lang.toUpperCase()+'</h2><p class="editor-help">Изменения этих полей обновляют существующий раздел. Дополнительные блоки из редактора выше появятся после его основного содержания.</p>'+fields+(links.length?'<hr class="section-divider"><div class="field-tools">'+links.map(view=>'<button type="button" class="button small" data-action="navigate" data-view="'+view+'">Управлять: '+esc(titleFor(view))+' →</button>').join("")+'</div>':"")+'</section>';
@@ -240,6 +263,9 @@
     const key=String(path[path.length-1]),binding=pathAttr(path),id="field-"+(++field.counter);
     if(typeof value==="boolean")return '<div class="editor-field"><label class="checkbox-field" for="'+id+'"><input id="'+id+'" type="checkbox" data-path="'+binding+'" data-value-type="boolean" '+(value?"checked":"")+'>'+esc(label)+'</label></div>';
     if(Array.isArray(value)){
+      if(path.includes("timeline")&&typeof path.at(-1)==="number"&&value.length===3){
+        return value.map((v,i)=>field(v,[...path,i],["Год","Событие","Описание"][i],depth+1)).join("");
+      }
       if(typeof path[path.length-1]==="number"&&value.length===2&&(path.includes("faqs")||path.includes("faq")||path.includes("facts")||path.includes("history")||path.includes("capabilities")||path[0]==="processSteps")){
         const pairLabels=path.includes("faqs")||path.includes("faq")?["Вопрос","Ответ"]:path.includes("facts")?["Значение","Подпись"]:["Заголовок","Описание"];
         return '<div class="editor-field">'+value.map((item,index)=>field(item,[...path,index],pairLabels[index],depth+1)).join("")+'</div>';
@@ -264,7 +290,7 @@
     else if(key==="type"&&path.includes("blocks"))control='<input id="'+id+'" value="'+esc(text)+'" readonly>';
     else {
       const mediaKey=/^(src|photo|logo|logoFull|logoMark|pricePdf)$/.test(key)||Object.hasOwn(siteImageLabels,key),urlKey=mediaKey||/^(url|href|videoUrl|limsUrl|mapUrl|sourceUrl)$/.test(key);
-      const multiline=!readonly&&!urlKey&&!number&&(rich||path[0]==="assistant"&&path.includes("knowledge")&&path.includes("text")||path.includes("blocks")&&path.includes("text")||text.length>100||/\n/.test(text)||/^(text|body|lead|desc|description|overview|result|requirements|note|caption|qualityText|ctaText|equipmentIntro)$/.test(key));
+      const multiline=!readonly&&!urlKey&&!number&&(rich||path.includes("seoDescription")||(path.includes("faqs")||path.includes("faq"))&&key==="1"||path[0]==="assistant"&&path.includes("knowledge")&&path.includes("text")||path.includes("blocks")&&path.includes("text")||text.length>100||/\n/.test(text)||/^(text|body|lead|desc|description|overview|result|requirements|note|caption|qualityText|ctaText|equipmentIntro)$/.test(key));
       if(multiline) {
         const formatted=!!rich||path.includes("blocks")&&path.includes("text");
         control=(formatted?'<div class="format-toolbar" data-format-for="'+id+'"><button type="button" data-action="format" data-format="strong" data-field="'+id+'" aria-label="Полужирный"><b>B</b></button><button type="button" data-action="format" data-format="em" data-field="'+id+'" aria-label="Курсив"><i>I</i></button><button type="button" data-action="format" data-format="p" data-field="'+id+'">¶</button><button type="button" data-action="format" data-format="br" data-field="'+id+'">↵</button><button type="button" data-action="format" data-format="a" data-field="'+id+'">Ссылка</button><button type="button" class="preview-toggle" data-action="preview" data-field="'+id+'">Предпросмотр</button></div>':"")+'<textarea id="'+id+'" data-path="'+binding+'" rows="'+(text.length>400?6:3)+'">'+esc(text)+'</textarea>';
@@ -290,8 +316,8 @@
     if(state.view==="sections")return{id,page:state.sectionPage!=="all"?state.sectionPage:(state.content.pages.find(page=>page.kind==="home")?.id||"home"),title:localized("Новый раздел"),enabled:true,blocks:[]};
     if(state.view==="menus")return{id,label:localized("Новый пункт"),url:"/",target:"_self"};
     if(state.view==="services")return{id,icon:"flask",category:Object.keys(state.content.categories?.ru||{})[0]||"prep",name:localized("Новая услуга"),desc:localized(""),method:localized(""),samples:localized(""),requirements:localized(""),result:localized(""),material:localized(""),photo:"",status:"draft"};
-    if(state.view==="priceEntries")return{id,category:Object.keys(state.content.categories?.ru||{})[0]||"prep",title:localized("Новая позиция"),code:"",detail:"",amount:"",detailLocalized:localized(""),amountLocalized:localized("")};
-    if(state.view==="faqs")return["Новый вопрос",""];
+    if(state.view==="priceEntries")return{id,category:Object.keys(state.content.categories?.ru||{})[0]||"prep",title:localized(""),code:"",detail:"",amount:"",detailLocalized:localized(""),amountLocalized:localized(""),status:"draft"};
+    if(state.view==="faqs")return["",""];
     if(state.view==="documents")return{id,title:localized("Новый документ"),url:"",caption:localized("")};
     if(state.view==="partners")return{id,name:"Новый партнёр",logo:"",url:""};
     if(state.view==="equipment")return{id,type:"",model:"Новое оборудование",manufacturer:"",description:localized(""),showOnHome:true};
@@ -303,9 +329,25 @@
     if(!item.detailLocalized)item.detailLocalized={ru:state.content.priceTranslations?.details?.[item.detail]?.ru||item.detail||"",kg:state.content.priceTranslations?.details?.[item.detail]?.kg||item.detail||"",en:item.detail||""};
     if(!item.amountLocalized)item.amountLocalized={ru:state.content.priceTranslations?.amounts?.[item.amount]?.ru||item.amount||"",kg:state.content.priceTranslations?.amounts?.[item.amount]?.kg||item.amount||"",en:item.amount||""};
   }
+  function priceFields(item,path) {
+    const fields=["title","code","category","detailLocalized"].map(key=>field(item[key],[...path,key],labelFor(key),0));
+    const amounts=item.amountLocalized;
+    const common=langs.every(lang=>amounts[lang]===amounts.en);
+    if(common&&!state.localPrice) {
+      fields.push('<div class="editor-field"><label>Стоимость для всех языков<input data-shared-amount value="'+esc(amounts.en)+'" placeholder="USD 12.50"></label><button type="button" class="text-button" data-action="translate-price">Указать условия по языкам</button></div>');
+    } else {
+      fields.push(field(amounts,[...path,"amountLocalized"],labelFor("amountLocalized"),0));
+      fields.push('<button type="button" class="text-button" data-action="same-price">Применить эту стоимость ко всем языкам</button>');
+    }
+    return fields.join("");
+  }
   function addRecord() {
+    if(state.view==="faqs"&&state.faqService){
+      const detail=state.content.serviceContent[state.faqService]??={};
+      detail[state.lang]??={};
+    }
     let list=read(collectionPath());if(!Array.isArray(list)){write(collectionPath(),[]);list=read(collectionPath());}
-    const item=newItem();list.push(item);
+    const item=newItem();state.localPrice=false;list.push(item);
     if(state.view==="services") {
       state.content.serviceContent=state.content.serviceContent||{};
       const first=Object.values(state.content.serviceContent).find(v=>v&&v.ru);
@@ -330,13 +372,13 @@
     if(!Array.isArray(item)) {
       const oldId=item.id;item.id=uid(state.view==="sections"?"cms":"item");if(item.slug)item.slug+="-copy-"+Date.now().toString(36);
       const name=item.title||item.name||item.label;if(typeof name==="string"){if(item.title)item.title+=" — копия";else if(item.name)item.name+=" — копия";else item.label+=" — копия";}else if(name?.ru)name.ru+=" — копия";
-      if(item.status)item.status="draft";
+      if(item.status||publicationViews.has(state.view))item.status="draft";
       if(state.view==="pages"&&item.kind!=="custom"){item.kind="custom";delete item.serviceId;item.slug="new-page-"+Date.now().toString(36);}
       if(state.view==="sections"){delete item.targetId;if(typeof item.title==="string")item.title={ru:item.title,kg:"",en:""};}
       if(state.view==="services") {state.content.serviceContent[item.id]=clone(state.content.serviceContent[oldId]||{});attachServicePage(item,oldId);}
       if(item.blocks)item.blocks.forEach(block=>block.id=uid("block"));
     }
-    list.splice(index+1,0,item);state.item=index+1;setDirty();drawNav();render();toast("Копия создана. Сохраните изменения после редактирования.");
+    list.splice(index+1,0,item);state.item=index+1;state.localPrice=false;ensurePriceLocales(item);setDirty();drawNav();render();toast("Копия создана. Сохраните изменения после редактирования.");
   }
   function deleteRecord(index) {
     const list=records(),item=list[index];if(!item)return;
@@ -354,6 +396,7 @@
     if(path[0]==="processSteps"||path[0]==="faqs")return["",""];
     if(key==="methods")return{title:"",text:""};
     if(key==="facts"||key==="faq"||key==="history"||key==="capabilities")return["",""];
+    if(key==="timeline")return["","",""];
     if(key==="items")return{ru:"",kg:"",en:""};
     if(list.length)return blank(list[0]);
     return"";
@@ -396,7 +439,8 @@
     const label=typeof unit==="string" ? unit : unit?.[quotePlural.select(item.quantity)] || item.unit;
     return Number(item.quantity).toLocaleString("ru-RU")+" "+label;
   }
-  const quoteDelivery = {pending:"Ожидает отправки",sent:"Отправлено сотруднику",failed:"Письмо не доставлено"};
+  const quoteDelivery = {pending:"Ожидает отправки",sent:"Принято почтовым сервером",partial:"Часть адресов отклонена почтовым сервером",failed:"Письмо не доставлено"};
+  const quoteStages = {new:"Новая",in_progress:"В работе",proposal_sent:"КП отправлено",closed:"Закрыта"};
   const quoteDate = new Intl.DateTimeFormat("ru-RU",{timeZone:"Asia/Bishkek",dateStyle:"short",timeStyle:"short"});
 
   function quoteListMarkup(result) {
@@ -405,7 +449,8 @@
       return '<li><button type="button" class="quote-inbox-entry" data-action="quote-open" data-id="'+esc(request.reference)+'">'+
         '<span><strong>'+esc(request.company)+'</strong><span>'+esc(request.person)+'</span><small>'+esc(request.reference)+'</small></span>'+
         '<span>'+urgency+'<time datetime="'+esc(request.receivedAt)+'">'+esc(quoteDate.format(new Date(request.receivedAt)))+'</time>'+
-        (request.delivery==="failed"?'<small>Письмо не доставлено</small>':'')+'</span>'+
+        '<strong>'+esc(quoteStages[request.stage]||quoteStages.new)+'</strong>'+
+        (["failed","partial"].includes(request.delivery)?'<small>'+esc(quoteDelivery[request.delivery])+'</small>':'')+'</span>'+
         '</button></li>';
     }).join("");
     const pages = Math.max(1, Math.ceil(result.total / 50));
@@ -413,7 +458,8 @@
       '<button type="button" class="button" data-action="quote-page" data-page="'+(result.page-1)+'" '+(result.page<=1?"disabled":"")+'>Назад</button>'+
       '<span>'+result.page+' / '+pages+'</span><button type="button" class="button" data-action="quote-page" data-page="'+(result.page+1)+'" '+(result.page>=pages?"disabled":"")+'>Далее</button></nav>';
     return '<section class="panel"><div class="quote-inbox-heading"><h2>Входящие заявки · '+esc(result.total)+'</h2>'+
-      '<button type="button" class="button" data-action="quote-list">Обновить</button></div>'+
+      '<div class="quote-controls"><button type="button" class="button" data-action="quote-routing">Получатели заявок</button>'+
+      '<button type="button" class="button" data-action="quote-list">Обновить</button></div></div>'+
       (rows ? '<ul class="quote-inbox-list">'+rows+'</ul>' : '<p>Когда клиент отправит запрос на коммерческое предложение, он появится здесь.</p>')+
       pager+'</section>';
   }
@@ -429,7 +475,9 @@
       ["Язык заявки",({ru:"Русский",kg:"Кыргызча",en:"English"})[f.language]],
       ["Тип образцов",f.sample_type],["Всего образцов",f.sample_count],["Описание задачи",f.research],
       ["Предполагаемый метод",f.method],["Желаемая дата",f.deadline],["Дополнительные пожелания",f.comment],
-      ["Уведомление по почте",quoteDelivery[request.delivery]||request.delivery]
+      ["Уведомление сотрудникам",quoteDelivery[request.delivery]||request.delivery],
+      ["Адреса сотрудников для этой заявки",(request.notifiedRecipients||[]).join(", ")],
+      ["Отклонённые адреса",(request.rejectedRecipients||[]).join(", ")]
     ].filter(([,value])=>value).map(([name,value])=>'<div><dt>'+esc(name)+'</dt><dd>'+esc(value)+'</dd></div>').join("");
     return '<button type="button" class="text-button" data-action="quote-list">← Все заявки</button>'+
       '<article class="editor-card quote-inbox-detail"><header><p class="muted">'+esc(request.reference)+' · '+esc(quoteDate.format(new Date(request.receivedAt)))+' (Бишкек)</p>'+
@@ -437,7 +485,82 @@
       (items?'<h3>Запрошенные анализы</h3><ul class="quote-inbox-items">'+items+'</ul>':'')+
       '<dl>'+details+'</dl>'+
       (request.attachment?'<a class="button" download href="'+quoteInboxPath+'/'+encodeURIComponent(request.reference)+'/attachment">Скачать ТЗ · '+esc(request.attachment.filename)+'</a>':'')+
-      '</article>';
+      '</article>'+quoteEditor(request.workflow,request.reference);
+  }
+
+  function recipientRow(row = { email:"",enabled:true }) {
+    return '<div class="quote-recipient" data-recipient>'+
+      '<label><input type="checkbox" data-enabled '+(row.enabled?'checked':'')+'> Получает письмо</label>'+
+      '<input type="email" maxlength="254" required aria-label="Электронная почта получателя" placeholder="name@company.kg" value="'+esc(row.email)+'">'+
+      '<button type="button" class="button small" data-action="quote-remove-address">Удалить</button></div>';
+  }
+  function quoteMailLink(record,reference) {
+    const addresses=record.recipients.filter(row=>row.enabled).map(row=>row.email);
+    if(!addresses.length)return "";
+    const href="mailto:"+addresses.map(email=>encodeURIComponent(email).replace("%40","@")).join(",")+
+      "?subject="+encodeURIComponent("Коммерческое предложение SAEL · "+reference);
+    return '<a class="button" data-quote-draft href="'+esc(href)+'">Открыть письмо в почте</a>';
+  }
+  function quoteEditor(record,reference) {
+    const heading=reference?"Обработка заявки":"Получатели заявок на КП";
+    const stages=Object.entries(quoteStages).map(([key,name])=>'<option value="'+key+'" '+(record.stage===key?'selected':'')+'>'+esc(name)+'</option>').join("");
+    const intro=reference?"Отметьте представителей клиента. Выбранные адреса попадут в поле «Кому» и будут видны всем получателям письма.":"Отметьте сотрудников SAEL, которым будут приходить новые заявки и приложенные ТЗ.";
+    return '<form class="editor-card quote-editor" data-quote-editor data-reference="'+esc(reference||"")+'" data-revision="'+esc(record.revision)+'">'+
+      '<h2>'+heading+'</h2>'+
+      (reference?'<label>Статус заявки<select name="stage">'+stages+'</select></label>'+
+      '<label>Внутренняя заметка<textarea name="note" maxlength="3000" rows="3">'+esc(record.note)+'</textarea></label>':'')+
+      '<fieldset><legend>'+(reference?'Получатели готового предложения':'Сотрудники для уведомлений')+'</legend><p>'+intro+'</p>'+
+      '<div data-quote-addresses>'+record.recipients.map(recipientRow).join("")+'</div>'+
+      '<button type="button" class="button small" data-action="quote-add-address">Добавить адрес</button></fieldset>'+
+      (reference?'<p>Сохраните получателей, откройте письмо в почте, прикрепите предложение и отправьте. Затем выберите статус «КП отправлено» и сохраните заявку.</p>':'')+
+      '<div class="quote-controls"><button type="submit" class="button primary">'+(reference?'Сохранить заявку':'Сохранить получателей')+'</button>'+
+      (reference?quoteMailLink(record,reference):'')+'</div>'+
+      '<p role="status" data-quote-message></p>'+
+      (record.updatedAt?'<small>Изменил(а) '+esc(record.updatedBy)+' · '+esc(quoteDate.format(new Date(record.updatedAt)))+' (Бишкек)</small>':'')+'</form>';
+  }
+  async function loadQuoteRouting() {
+    const target=document.createElement("div");
+    target.textContent="Загружаем получателей…";
+    $("#workspace").replaceChildren(target);
+    try {
+      const record=await api(quoteInboxPath+"/routing");
+      if(!target.isConnected)return;
+      target.innerHTML='<button type="button" class="text-button" data-action="quote-list">← Все заявки</button>'+quoteEditor(record);
+      target.querySelector("h2").tabIndex=-1;
+      target.querySelector("h2").focus({preventScroll:true});
+    } catch(error) {
+      if(target.isConnected)target.innerHTML='<p role="alert">'+esc(error.message)+'</p><button type="button" class="button" data-action="quote-list">Вернуться к списку</button>';
+    }
+  }
+  function quoteEdited(form) {
+    form.querySelector("[data-quote-draft]")?.setAttribute("hidden","");
+    form.querySelector("[data-quote-message]").textContent="Есть несохранённые изменения.";
+  }
+  async function saveQuoteEditor(form) {
+    if(form.dataset.saving)return;
+    const reference=form.dataset.reference, message=form.querySelector("[data-quote-message]");
+    const recipients=Array.from(form.querySelectorAll("[data-recipient]"),row=>({
+      email:row.querySelector('[type="email"]').value.trim(),enabled:row.querySelector("[data-enabled]").checked
+    }));
+    const payload={revision:Number(form.dataset.revision),recipients};
+    if(reference){payload.stage=form.elements.stage.value;payload.note=form.elements.note.value;}
+    form.dataset.saving="true";
+    const controls=Array.from(form.querySelectorAll("input,button,textarea,select"));
+    controls.forEach(control=>control.disabled=true);
+    try {
+      const record=await api(quoteInboxPath+(reference?"/"+encodeURIComponent(reference)+"/workflow":"/routing"),{method:"POST",body:payload});
+      if(!form.isConnected)return;
+      form.outerHTML=quoteEditor(record,reference);
+      toast("Изменения сохранены.");
+    } catch(error) {
+      const errors={quote_recipient_count:"Допускается до 20 адресов.",quote_recipient_invalid:"Проверьте адрес электронной почты в каждой строке.",
+        quote_recipient_duplicate:"Один адрес указан дважды.",quote_recipient_required:"Отметьте хотя бы одного получателя заявок.",
+        quote_revision_conflict:"Другой администратор уже сохранил изменения. Скопируйте нужные правки и откройте раздел заново."};
+      message.textContent=errors[error.code]||error.message;
+    } finally {
+      delete form.dataset.saving;
+      controls.forEach(control=>control.disabled=false);
+    }
   }
 
   async function loadQuoteView(reference) {
@@ -553,7 +676,7 @@
     if (isManager()) return state.content.assistant;
     const defaults={enabled:true,title:{ru:"Помощник SAEL",kg:"SAEL жардамчысы",en:"SAEL assistant"},welcome:{ru:"Здравствуйте! Чем можем помочь?",kg:"Саламатсызбы! Кантип жардам бере алабыз?",en:"Hello! How can we help?"},instructions:"",hours:{timezone:"Asia/Bishkek",weekdays:[1,2,3,4,5],start:"08:00",end:"17:00"},handoffEmail:"sael.karabalta@saelglobal.com",knowledge:[]};
     const value=state.content.assistant||{};
-    state.content.assistant={...defaults,...value,hours:{...defaults.hours,...(value.hours||{})},knowledge:Array.isArray(value.knowledge)?value.knowledge:[]};
+    state.content.assistant={...defaults,...value,specialistEnabled:value.specialistEnabled ?? value.enabled ?? true,hours:{...defaults.hours,...(value.hours||{})},knowledge:Array.isArray(value.knowledge)?value.knowledge:[]};
     return state.content.assistant;
   }
   function assistantTabs(active) {
@@ -566,7 +689,7 @@
   }
   function assistantEditor() {
     const a=ensureAssistant(),days=[[1,"Пн"],[2,"Вт"],[3,"Ср"],[4,"Чт"],[5,"Пт"],[6,"Сб"],[0,"Вс"]];
-    return assistantTabs("settings")+'<div class="toolbar"><p class="toolbar-note">Помогайте посетителям выбрать услугу и передавайте сложные вопросы специалисту.</p>'+languageSwitch()+'</div><div class="assistant-settings-grid"><div><section class="editor-card"><h2>Помощник на сайте</h2>'+field(a.enabled,["assistant","enabled"],"Показывать помощника посетителям",0)+field(a.title,["assistant","title"],"Название помощника",0)+field(a.avatar??"",["assistant","avatar"],labelFor("avatar"),0)+'<p class="editor-help">Выберите JPG, PNG или WebP в медиатеке. Пустое поле возвращает стандартный портрет.</p>'+assistantTextarea(a.welcome[state.lang]||"",["assistant","welcome",state.lang],"Первое сообщение · "+state.lang.toUpperCase(),"Приветствие, которое посетитель увидит при открытии чата.",3)+'</section><section class="editor-card"><h2>Правила общения</h2>'+assistantTextarea(a.instructions,["assistant","instructions"],"Как отвечать клиентам","Опишите желаемый тон общения, порядок уточняющих вопросов и ситуации, в которых нужно пригласить специалиста.",7)+'<div class="assistant-note">Услуги, цены и FAQ берутся из материалов сайта. Дополнительные утверждённые ответы добавляются в базу знаний.</div><button type="button" class="button" data-action="navigate" data-view="assistantKnowledge">Открыть базу знаний →</button></section></div><aside><section class="editor-card"><h2>Подключение ИИ</h2><div id="assistant-config-status" role="status"><p class="muted">Проверяем настройки сервера…</p></div><button type="button" class="text-button" data-action="assistant-refresh-config">Проверить состояние</button></section><section class="editor-card"><h2>Рабочее время специалистов</h2><p class="editor-help">В эти часы чат может предложить живое общение, если оператор включил приём обращений в разделе «Диалоги».</p><div class="assistant-weekdays" role="group" aria-label="Рабочие дни">'+days.map(([day,name])=>'<label><input type="checkbox" data-assistant-day="'+day+'" '+(a.hours.weekdays.includes(day)?"checked":"")+'><span>'+name+'</span></label>').join("")+'</div><div class="assistant-hours"><label>С<input type="time" data-path="'+pathAttr(["assistant","hours","start"])+'" value="'+esc(a.hours.start)+'"></label><label>До<input type="time" data-path="'+pathAttr(["assistant","hours","end"])+'" value="'+esc(a.hours.end)+'"></label></div><label>Часовой пояс<input type="text" data-path="'+pathAttr(["assistant","hours","timezone"])+'" value="'+esc(a.hours.timezone)+'" placeholder="Asia/Bishkek"></label><label>Почта для обращений<input type="email" data-path="'+pathAttr(["assistant","handoffEmail"])+'" value="'+esc(a.handoffEmail)+'"></label></section><section class="editor-card"><h3>Передача специалисту</h3><p class="editor-help">В рабочее время подключённый оператор увидит запрос в диалогах. Если специалист недоступен, посетитель сможет оставить контакты для ответа.</p><button type="button" class="button" data-action="navigate" data-view="assistantInbox">Открыть диалоги</button></section></aside></div>';
+    return assistantTabs("settings")+'<div class="toolbar"><p class="toolbar-note">Помогайте посетителям выбрать услугу и передавайте сложные вопросы специалисту.</p>'+languageSwitch()+'</div><div class="assistant-settings-grid"><div><section class="editor-card"><h2>Помощник на сайте</h2>'+field(a.enabled,["assistant","enabled"],"Включить автоматические ответы помощника",0)+field(a.specialistEnabled,["assistant","specialistEnabled"],"Разрешить обращения к специалистам",0)+field(a.title,["assistant","title"],"Название помощника",0)+field(a.avatar??"",["assistant","avatar"],labelFor("avatar"),0)+'<p class="editor-help">Выберите JPG, PNG или WebP в медиатеке. Пустое поле возвращает стандартный портрет.</p>'+assistantTextarea(a.welcome[state.lang]||"",["assistant","welcome",state.lang],"Первое сообщение · "+state.lang.toUpperCase(),"Приветствие, которое посетитель увидит при открытии чата.",3)+'</section><section class="editor-card"><h2>Правила общения</h2>'+assistantTextarea(a.instructions,["assistant","instructions"],"Как отвечать клиентам","Опишите желаемый тон общения, порядок уточняющих вопросов и ситуации, в которых нужно пригласить специалиста.",7)+'<div class="assistant-note">Услуги, цены и FAQ берутся из материалов сайта. Дополнительные утверждённые ответы добавляются в базу знаний.</div><button type="button" class="button" data-action="navigate" data-view="assistantKnowledge">Открыть базу знаний →</button></section></div><aside><section class="editor-card"><h2>Подключение ИИ</h2><div id="assistant-config-status" role="status"><p class="muted">Проверяем настройки сервера…</p></div><button type="button" class="text-button" data-action="assistant-refresh-config">Проверить состояние</button></section><section class="editor-card"><h2>Рабочее время специалистов</h2><p class="editor-help">В эти часы чат может предложить живое общение, если оператор включил приём обращений в разделе «Диалоги».</p><div class="assistant-weekdays" role="group" aria-label="Рабочие дни">'+days.map(([day,name])=>'<label><input type="checkbox" data-assistant-day="'+day+'" '+(a.hours.weekdays.includes(day)?"checked":"")+'><span>'+name+'</span></label>').join("")+'</div><div class="assistant-hours"><label>С<input type="time" data-path="'+pathAttr(["assistant","hours","start"])+'" value="'+esc(a.hours.start)+'"></label><label>До<input type="time" data-path="'+pathAttr(["assistant","hours","end"])+'" value="'+esc(a.hours.end)+'"></label></div><label>Часовой пояс<input type="text" data-path="'+pathAttr(["assistant","hours","timezone"])+'" value="'+esc(a.hours.timezone)+'" placeholder="Asia/Bishkek"></label><label>Почта для обращений<input type="email" data-path="'+pathAttr(["assistant","handoffEmail"])+'" value="'+esc(a.handoffEmail)+'"></label></section><section class="editor-card"><h3>Передача специалисту</h3><p class="editor-help">В рабочее время подключённый оператор увидит запрос в диалогах. Если специалист недоступен, посетитель сможет оставить контакты для ответа.</p><button type="button" class="button" data-action="navigate" data-view="assistantInbox">Открыть диалоги</button></section></aside></div>';
   }
   async function refreshAssistantConfig() {
     const target=$("#assistant-config-status");
@@ -593,8 +716,9 @@
     const target=$("#operator-presence");if(target)target.innerHTML=operatorPresenceMarkup();
     const input=$("#operator-online");if(input){input.checked=!!state.operatorWanted;input.disabled=!!state.operatorPresenceBusy;}
   }
+  const presenceClient = Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2,"0")).join("");
   async function postOperatorPresence(online,options) {
-    const result=await api("/api/admin/assistant/presence",{method:"POST",body:{online:!!online},...(options||{})});
+    const result=await api("/api/admin/assistant/presence",{method:"POST",body:{online:!!online,client:presenceClient},...(options||{})});
     state.operatorPresence=result;state.operatorPresenceError="";return result;
   }
   async function setOperatorAvailability(online) {
@@ -667,7 +791,7 @@
     if(!inboxCurrent(epoch)||state.inboxSelectedId!==id)return;
     const conversation=result.conversation;if(!conversation)return;
     state.inboxDetails=state.inboxDetails||{};state.inboxDetails[id]=conversation;
-    const signature=JSON.stringify([conversation.status,conversation.assignedTo,conversation.assignedName,conversation.contact,conversation.messages]);
+    const signature=JSON.stringify([conversation.status,conversation.assignedTo,conversation.staffConnected,conversation.assignedName,conversation.contact,conversation.messages]);
     if(force||state.inboxDetailSignature!==signature){state.inboxDetailSignature=signature;renderConversation(conversation);}
   }
   async function selectConversation(id) {
@@ -676,7 +800,7 @@
     try{await refreshSelectedConversation(id,state.inboxEpoch,true);}catch(error){if(state.inboxSelectedId===id&&$("#operator-conversation"))$("#operator-conversation").innerHTML='<p class="global-error">'+esc(error.message)+'</p>';}
   }
   function operatorOwns(conversation) {
-    return conversation.status==="active"&&(!conversation.assignedTo&&!conversation.assignedName||conversation.assignedTo===state.user?.id||conversation.assignedName===state.user?.username||conversation.assignedName===state.user?.name);
+    return conversation.status==="active"&&conversation.assignedTo===state.user?.id;
   }
   function operatorMessage(message,contact) {
     const actor=message.actor||message.role||"system",who=({user:contact.name||"Посетитель",assistant:"Помощник SAEL",staff:"Специалист SAEL",system:"Событие"})[actor]||"Сообщение";
@@ -687,8 +811,9 @@
     const host=$("#operator-conversation");if(!host||state.inboxSelectedId!==conversation.id)return;
     const previous=$("#operator-reply"),focused=document.activeElement===previous,selection=focused?[previous.selectionStart,previous.selectionEnd]:null,messages=$("#operator-messages"),nearBottom=!messages||messages.scrollHeight-messages.scrollTop-messages.clientHeight<80,oldScroll=messages?.scrollTop||0;
     const contact=conversation.contact||{},own=operatorOwns(conversation),closed=conversation.status==="closed",assigned=conversation.assignedName||"",draft=state.inboxDrafts?.[conversation.id]||"";
+    const canClaim = ["waiting","callback"].includes(conversation.status) || (conversation.status === "active" && !own && !conversation.staffConnected);
     const canClose=!closed&&(!isManager()||!conversation.assignedTo||conversation.assignedTo===state.user?.id);
-    host.innerHTML='<header class="operator-conversation-header"><div><p class="eyebrow">ДИАЛОГ № '+esc(String(conversation.id).slice(-8))+' · '+esc((conversation.locale||"ru").toUpperCase())+'</p><h3>'+esc(contact.name||"Посетитель сайта")+'</h3><span class="operator-status operator-status-'+esc(conversation.status)+'">'+esc(conversationStatus(conversation.status))+'</span>'+(assigned?'<p class="operator-assigned">Специалист: '+esc(assigned)+'</p>':"")+'</div><div class="operator-conversation-actions">'+(!closed&&conversation.status!=="active"?'<button type="button" class="button primary small" data-action="operator-claim" data-id="'+esc(conversation.id)+'">Принять диалог</button>':"")+(canClose?'<button type="button" class="button small" data-action="operator-close" data-id="'+esc(conversation.id)+'">Завершить</button>':"")+'</div></header><div class="operator-contact-card">'+(contact.name||contact.phone||contact.email?'<span><small>Контактное лицо</small><strong>'+esc(contact.name||"Не указано")+'</strong></span><span><small>Телефон</small><strong>'+esc(contact.phone||"Не указан")+'</strong></span><span><small>Email</small><strong>'+esc(contact.email||"Не указан")+'</strong></span>':'<p>Контакты ещё не оставлены. Они появятся здесь после согласия посетителя.</p>')+'</div><div id="operator-messages" class="operator-messages" role="log" aria-label="История диалога" aria-live="polite">'+(conversation.messages||[]).map(message=>operatorMessage(message,contact)).join("")+'</div><form id="operator-reply-form" class="operator-reply-form" data-conversation-id="'+esc(conversation.id)+'"><label for="operator-reply">Ответ специалиста</label><textarea id="operator-reply" data-conversation-id="'+esc(conversation.id)+'" rows="3" maxlength="1500" placeholder="'+(own?"Напишите ответ клиенту…":closed?"Этот диалог завершён.":"Сначала примите диалог, чтобы ответить.")+'" '+(!own||state.operatorSendingId===conversation.id?"disabled":"")+'>'+esc(draft)+'</textarea><div class="operator-reply-bottom"><p>'+(own?"Ответ будет отправлен посетителю от имени специалиста SAEL.":closed?"История сохранена для просмотра.":conversation.status==="active"?"Диалог уже принят другим специалистом.":"Нажмите «Принять диалог», чтобы подключиться к разговору.")+'</p><button type="submit" class="button primary small" '+(!own||state.operatorSendingId===conversation.id?"disabled":"")+'>'+(state.operatorSendingId===conversation.id?"Отправляем…":"Отправить ответ")+" →"+'</button></div><p id="operator-reply-error" class="operator-inline-error" role="alert" hidden></p></form>';
+    host.innerHTML='<header class="operator-conversation-header"><div><p class="eyebrow">ДИАЛОГ № '+esc(String(conversation.id).slice(-8))+' · '+esc((conversation.locale||"ru").toUpperCase())+'</p><h3>'+esc(contact.name||"Посетитель сайта")+'</h3><span class="operator-status operator-status-'+esc(conversation.status)+'">'+esc(conversationStatus(conversation.status))+'</span>'+(assigned?'<p class="operator-assigned">Специалист: '+esc(assigned)+'</p>':"")+'</div><div class="operator-conversation-actions">'+(canClaim?'<button type="button" class="button primary small" data-action="operator-claim" data-id="'+esc(conversation.id)+'">'+(conversation.status==="active"?"Продолжить диалог":"Принять диалог")+'</button>':"")+(canClose?'<button type="button" class="button small" data-action="operator-close" data-id="'+esc(conversation.id)+'">Завершить</button>':"")+'</div></header><div class="operator-contact-card">'+(contact.name||contact.phone||contact.email?'<span><small>Контактное лицо</small><strong>'+esc(contact.name||"Не указано")+'</strong></span><span><small>Телефон</small><strong>'+esc(contact.phone||"Не указан")+'</strong></span><span><small>Email</small><strong>'+esc(contact.email||"Не указан")+'</strong></span>':'<p>Контакты ещё не оставлены. Они появятся здесь после согласия посетителя.</p>')+'</div><div id="operator-messages" class="operator-messages" role="log" aria-label="История диалога" aria-live="polite">'+(conversation.messages||[]).map(message=>operatorMessage(message,contact)).join("")+'</div><form id="operator-reply-form" class="operator-reply-form" data-conversation-id="'+esc(conversation.id)+'"><label for="operator-reply">Ответ специалиста</label><textarea id="operator-reply" data-conversation-id="'+esc(conversation.id)+'" rows="3" maxlength="1500" placeholder="'+(own?"Напишите ответ клиенту…":closed?"Этот диалог завершён.":"Сначала примите диалог, чтобы ответить.")+'" '+(!own||state.operatorSendingId===conversation.id?"disabled":"")+'>'+esc(draft)+'</textarea><div class="operator-reply-bottom"><p>'+(own?"Ответ будет отправлен посетителю от имени специалиста SAEL.":closed?"История сохранена для просмотра.":conversation.status==="active"?"Диалог уже принят другим специалистом.":"Нажмите «Принять диалог», чтобы подключиться к разговору.")+'</p><button type="submit" class="button primary small" '+(!own||state.operatorSendingId===conversation.id?"disabled":"")+'>'+(state.operatorSendingId===conversation.id?"Отправляем…":"Отправить ответ")+" →"+'</button></div><p id="operator-reply-error" class="operator-inline-error" role="alert" hidden></p></form>';
     const nextMessages=$("#operator-messages");if(nextMessages)nextMessages.scrollTop=nearBottom?nextMessages.scrollHeight:oldScroll;
     if(focused&&own){const input=$("#operator-reply");input.focus();if(selection)input.setSelectionRange(...selection);}
   }
@@ -725,6 +850,19 @@
     if(state.restoring){toast("Дождитесь завершения восстановления.");return;}
     if(action==="navigate")return navigate(button.dataset.view);
     if(action==="quote-list")return loadQuoteView();
+    if(action==="quote-routing")return loadQuoteRouting();
+    if(action==="quote-add-address"||action==="quote-remove-address"){
+      const form=button.closest("[data-quote-editor]"),list=form.querySelector("[data-quote-addresses]");
+      if(action==="quote-add-address"){
+        if(list.children.length>=20){toast("Допускается до 20 адресов.",true);return;}
+        list.insertAdjacentHTML("beforeend",recipientRow());
+        list.lastElementChild.querySelector('[type="email"]').focus();
+      }else{
+        button.closest("[data-recipient]").remove();
+        form.querySelector('[data-action="quote-add-address"]').focus();
+      }
+      quoteEdited(form);return;
+    }
     if(action==="quote-open")return loadQuoteView(button.dataset.id);
     if(action==="quote-page"){state.quotePage=Number(button.dataset.page);return loadQuoteView();}
     if(action==="users-new")return openUserEditor();
@@ -736,12 +874,19 @@
     if(action==="operator-claim")return changeConversation(button.dataset.id,"claim");
     if(action==="operator-close")return changeConversation(button.dataset.id,"close");
     if(action==="page-sections"){state.sectionPage=button.dataset.id;return navigate("sections");}
-    if(action==="language"){state.lang=button.dataset.lang;render();return;}
+    if(action==="language"){if(state.view==="faqs"&&state.lang!==button.dataset.lang)state.item=null;state.lang=button.dataset.lang;render();return;}
     if(action==="new-page"){navigate("pages");addRecord();return;}
     if(action==="new-record")return addRecord();
     if(action==="back-list"){state.item=null;render();return;}
     if(action==="menu-tab"){state.menu=button.dataset.menu;state.item=null;render();return;}
-    if(action==="edit-record"){state.item=index;ensurePriceLocales(records()[index]);render();return;}
+    if(action==="edit-record"){state.item=index;state.localPrice=false;ensurePriceLocales(records()[index]);render();return;}
+    if(action==="translate-price"){state.localPrice=true;render();return;}
+    if(action==="same-price"&&state.view==="priceEntries"){
+      const item=records()[state.item],value=item.amountLocalized[state.lang];
+      if(!confirm("Записать «"+value+"» в стоимость позиции на русском, кыргызском и английском?"))return;
+      item.amount=value;for(const lang of langs)item.amountLocalized[lang]=value;
+      state.localPrice=false;setDirty();render();return;
+    }
     if(action==="duplicate-record")return duplicateRecord(index);
     if(action==="delete-record")return deleteRecord(index);
     if(action==="move-record"){const list=records(),next=index+Number(button.dataset.direction);if(next<0||next>=list.length)return;[list[index],list[next]]=[list[next],list[index]];setDirty();render();return;}
@@ -821,10 +966,25 @@
   });
   document.addEventListener("input",event=>{
     const input=event.target;
+    const quoteForm=input.closest("[data-quote-editor]");
+    if(quoteForm){quoteEdited(quoteForm);return;}
+    if(Object.hasOwn(input.dataset,"sharedAmount")&&state.view==="priceEntries"){
+      const item=records()[state.item];item.amount=input.value;for(const lang of langs)item.amountLocalized[lang]=input.value;
+      setDirty();return;
+    }
     if(input.id==="operator-reply"){state.inboxDrafts=state.inboxDrafts||{};state.inboxDrafts[input.dataset.conversationId]=input.value;return;}
     if(input.id==="operator-search"){state.inboxQuery=input.value;renderInboxList();return;}
     if(input.dataset.path&&!input.readOnly) {
       const path=JSON.parse(input.dataset.path),previous=read(path),type=input.dataset.valueType,value=type==="boolean"?input.checked:type==="number"?Number(input.value):input.value;write(path,value);
+      if(path[0]==="priceEntries"&&path[3]==="en"){
+        const item=records()[path[1]];
+        if(path[2]==="detailLocalized")item.detail=value;
+        if(path[2]==="amountLocalized")item.amount=value;
+      }
+      if(publicationViews.has(path[0])&&path.at(-1)==="status"){
+        const record=read(path.slice(0,-1));
+        if(Object.hasOwn(record,"enabled"))record.enabled=value==="published";
+      }
       if(path[0]==="services"){
         const service=state.content.services[path[1]],page=state.content.pages.find(page=>page.kind==="service"&&page.serviceId===service.id);
         if(page){if(path[2]==="status")page.status=service.status;if(path[2]==="name")page.title=clone(service.name);if(path[2]==="desc")page.description=clone(service.desc);}
@@ -852,10 +1012,12 @@
     }
     if(input.id==="copy-group"){state.copyGroup=input.value;render();}
     if(input.id==="section-page-filter"){state.sectionPage=input.value;render();}
+    if(input.id==="faq-page-filter"){state.faqService=input.value;state.item=null;state.query="";render();}
     if(Object.hasOwn(input.dataset,"mediaUpload"))upload(input.files[0],input.dataset.mediaUpload==="dialog",input).catch(error=>toast(error.message,true));
   });
   $("#save-button").addEventListener("click",save);
   document.addEventListener("submit",event=>{
+    if(event.target.matches("[data-quote-editor]")){event.preventDefault();saveQuoteEditor(event.target).catch(error=>toast(error.message,true));return;}
     if(event.target.id==="operator-reply-form"){event.preventDefault();sendOperatorReply(event.target).catch(error=>toast(error.message,true));}
     if(event.target.id==="user-form"){event.preventDefault();saveUser(event.target);}
   });

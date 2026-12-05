@@ -64,6 +64,13 @@ function random() { return crypto.randomBytes(32).toString("base64url"); }
 function inside(parent, child) { const relative = path.relative(parent, child); return relative === "" || (!relative.startsWith(".." + path.sep) && relative !== ".." && !path.isAbsolute(relative)); }
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
 function safeName(value) { return String(value || "file").replace(/[\r\n\x00-\x1f\\/]/g, "_").slice(0, 160); }
+const contentLanguages = ["ru", "kg", "en"];
+const visibleRecord = record => record.status !== "draft" && record.enabled !== false;
+function validateFaqPairs(pairs, label) {
+  if (!Array.isArray(pairs) || pairs.some(pair => !Array.isArray(pair) || pair.length !== 2 || pair.some(part => typeof part !== "string" || !part.trim()))) {
+    fail(400, "invalid_content", { message: "Заполните вопрос и ответ или удалите пустую строку (" + label + ")." });
+  }
+}
 function accountRole(user) { return user.role === undefined ? "admin" : user.role; }
 function accountActive(user) { return !!user && !user.disabled && ROLES.has(accountRole(user)); }
 function requireAdmin(user) { if (accountRole(user) !== "admin") fail(403, "forbidden_role"); }
@@ -124,11 +131,24 @@ function validateContent(content) {
     const ids = new Set();
     content[key].forEach(item => {
       if (!object(item) || typeof item.id !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$/.test(item.id) || ids.has(item.id)) fail(400, "invalid_content");
+      if (item.status !== undefined && !["draft","published"].includes(item.status)) fail(400,"invalid_content");
       ids.add(item.id);
     });
   }
   for (const lang of ["ru", "kg", "en"]) {
     if (!object(content.copy[lang]) || !object(content.categories[lang]) || !Array.isArray(content.faqs[lang]) || !Array.isArray(content.clientSteps[lang]) || !Array.isArray(content.processSteps[lang])) fail(400, "invalid_content");
+    validateFaqPairs(content.faqs[lang], "главная, " + lang.toUpperCase());
+    for (const [id, detail] of Object.entries(content.serviceContent)) {
+      if (detail?.[lang]?.faq !== undefined) validateFaqPairs(detail[lang].faq, id + ", " + lang.toUpperCase());
+    }
+  }
+  for (const item of content.priceEntries) {
+    if (item.status !== "published") continue;
+    for (const lang of contentLanguages) {
+      if (!String(item.title?.[lang] || "").trim() || !String(item.amountLocalized?.[lang] ?? item.amount ?? "").trim() || !Object.hasOwn(content.categories.ru,item.category)) {
+        fail(400, "invalid_content", { message: "Перед публикацией проверьте направление, название и стоимость позиции «" + (item.code || item.title?.ru || item.id) + "» (" + lang.toUpperCase() + ")." });
+      }
+    }
   }
   const slugs = new Set();
   function blocks(items) {
@@ -143,6 +163,9 @@ function validateContent(content) {
   content.pages.forEach(page => {
     if (typeof page.slug !== "string" || !/^[a-z0-9][a-z0-9-]{0,119}$/.test(page.slug) || slugs.has(page.slug) || !["home", "about", "service", "custom"].includes(page.kind) || !["published", "draft"].includes(page.status)) fail(400, "invalid_content");
     slugs.add(page.slug); blocks(page.blocks);
+    for (const key of ["seoTitle","seoDescription"]) {
+      if (page[key] !== undefined && (!object(page[key]) || Object.entries(page[key]).some(([lang,text]) => !contentLanguages.includes(lang) || typeof text !== "string"))) fail(400,"invalid_content");
+    }
   });
   content.sections.forEach(section => { if (typeof section.enabled !== "boolean") fail(400, "invalid_content"); blocks(section.blocks); });
   for (const name of ["header", "footer"]) {
@@ -153,7 +176,8 @@ function validateContent(content) {
   if (content.assistant !== undefined) {
     const assistant=content.assistant;
     if (!object(assistant) || typeof assistant.enabled!=="boolean" || typeof assistant.instructions!=="string" || !Array.isArray(assistant.knowledge) || assistant.knowledge.length>500) fail(400,"invalid_content");
-    if (Object.keys(assistant).some(key=>!["enabled","title","welcome","instructions","hours","handoffEmail","knowledge","avatar"].includes(key))) fail(400,"invalid_content");
+    if (assistant.specialistEnabled !== undefined && typeof assistant.specialistEnabled !== "boolean") fail(400, "invalid_content");
+    if (Object.keys(assistant).some(key=>!["enabled","specialistEnabled","title","welcome","instructions","hours","handoffEmail","knowledge","avatar"].includes(key))) fail(400,"invalid_content");
     for (const name of ["title","welcome"]) if (!object(assistant[name]) || ["ru","kg","en"].some(lang=>typeof assistant[name][lang]!=="string")) fail(400,"invalid_content");
     if (typeof assistant.handoffEmail!=="string" || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(assistant.handoffEmail)) fail(400,"invalid_content");
     const hours=assistant.hours;
@@ -284,6 +308,21 @@ function createCms(options) {
     if (!state || !object(state.content) || !Number.isSafeInteger(state.revision)) fail(503, "store_invalid");
     if (!state.content.assistant) state.content.assistant=defaultAssistant();
     return state;
+  }
+  // Cache by file identity so atomic writes from any worker invalidate the snapshot.
+  let readCache, responseCache;
+  async function readSnapshot() {
+    await ready;
+    let stat;
+    try { stat = await fsp.stat(files.content, { bigint: true }); }
+    catch (error) { if (error.code === "ENOENT") return content(); throw error; }
+    const key = [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(":");
+    if (readCache?.key !== key) {
+      const pending = content();
+      readCache = { key, pending };
+      pending.catch(() => { if (readCache?.pending === pending) readCache = undefined; });
+    }
+    return readCache.pending;
   }
   function proxyTrusted(req) { const list = String(process.env.CMS_TRUST_PROXY_IPS || process.env.TRUST_PROXY_IPS || "").split(",").map(v => v.trim()); return list.includes(String(req.socket.remoteAddress || "").replace(/^::ffff:/, "")); }
   function configuredOrigin() {
@@ -420,23 +459,31 @@ function createCms(options) {
       }
       if (pathname === "/api/cms/public") {
         if (req.method !== "GET") fail(405, "method_not_allowed");
-        const state = await content(), published = clone(state.content);
-        delete published.assistant;
-        published.pages = published.pages.filter(p => p.status === "published");
-        published.services = published.services.filter(s => s.status !== "draft" && !state.content.pages.some(p => p.kind === "service" && p.serviceId === s.id && p.status === "draft"));
-        const ids = new Set(published.services.map(s => s.id)); for (const key of Object.keys(published.serviceContent)) if (!ids.has(key)) delete published.serviceContent[key];
-        const draftPages = new Set(state.content.pages.filter(p => p.status === "draft").flatMap(p => [p.id, p.slug]));
-        for (const section of published.sections) {
-          if (!section.enabled || section.status === "draft" || draftPages.has(section.page)) section.blocks = [];
-        }
-        if (state.content.pages.some(p => p.kind === "about" && p.status === "draft")) published.aboutContent = {};
-        if (state.content.pages.some(p => p.kind === "home" && p.status === "draft")) {
-          for (const lang of ["ru", "kg", "en"]) {
-            for (const key of Object.keys(published.copy[lang])) if (/^(hero|about|stat|services|quality|equipment|process|clients|price|quote|faq|partners)\./.test(key)) delete published.copy[lang][key];
+        const state = await readSnapshot();
+        if (responseCache?.state !== state) {
+          const published = clone(state.content);
+          delete published.assistant;
+          for (const key of ["priceEntries","documents","partners","equipment","images"]) published[key] = published[key].filter(visibleRecord);
+          for (const key of ["header","footer"]) published.menus[key] = published.menus[key].filter(visibleRecord);
+          published.pages = published.pages.filter(p => p.status === "published");
+          published.services = published.services.filter(s => s.status !== "draft" && !state.content.pages.some(p => p.kind === "service" && p.serviceId === s.id && p.status === "draft"));
+          const ids = new Set(published.services.map(s => s.id)); for (const key of Object.keys(published.serviceContent)) if (!ids.has(key)) delete published.serviceContent[key];
+          const draftPages = new Set(state.content.pages.filter(p => p.status === "draft").flatMap(p => [p.id, p.slug]));
+          for (const section of published.sections) {
+            if (!section.enabled || section.status === "draft" || draftPages.has(section.page)) section.blocks = [];
           }
+          if (state.content.pages.some(p => p.kind === "about" && p.status === "draft")) published.aboutContent = {};
+          if (state.content.pages.some(p => p.kind === "home" && p.status === "draft")) {
+            for (const lang of ["ru", "kg", "en"]) {
+              for (const key of Object.keys(published.copy[lang])) if (/^(hero|about|stat|services|quality|equipment|process|clients|price|quote|faq|partners)\./.test(key)) delete published.copy[lang][key];
+            }
+          }
+          const payload = Buffer.from(JSON.stringify({ content: published, revision: state.revision, updatedAt: state.updatedAt }));
+          const tag = '"' + crypto.createHash("sha256").update(payload).digest("base64url") + '"';
+          responseCache = { state, payload, tag };
         }
-        const payload = Buffer.from(JSON.stringify({ content: published, revision: state.revision, updatedAt: state.updatedAt }));
-        const tag = '"' + crypto.createHash("sha256").update(payload).digest("base64url") + '"';
+        const entry = responseCache;
+        const { payload, tag } = entry;
         res.setHeader("Cache-Control", "public, no-cache");
         res.setHeader("ETag", "W/" + tag);
         res.setHeader("Vary", "Accept-Encoding");
@@ -449,7 +496,8 @@ function createCms(options) {
           const match = /^\s*gzip\s*(?:;\s*q\s*=\s*([\d.]+)\s*)?$/i.exec(value);
           return match && (match[1] === undefined || Number(match[1]) > 0);
         });
-        const body = acceptsGzip ? await gzip(payload) : payload;
+        if (acceptsGzip && !entry.compressed) entry.compressed = gzip(payload).catch(error => { delete entry.compressed; throw error; });
+        const body = acceptsGzip ? await entry.compressed : payload;
         res.statusCode = 200;
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         res.setHeader("X-Content-Type-Options", "nosniff");
@@ -687,7 +735,7 @@ function createCms(options) {
     }
   }
   return {
-    handle, dataDir, ready, getContent: content, validateContent,
+    handle, dataDir, ready, getContent: content, readSnapshot, validateContent, readJsonBody: body,
     authorizeAdmin:async(req,write)=>userView((await session(req,!!write)).user),
     ...(options.allowHostPasswordReset === true ? { resetAdminPasswordFromHost } : {})
   };

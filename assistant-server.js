@@ -42,15 +42,23 @@ function sourceUrl(value) {
   if (value.startsWith("/") || /^(?:index|about|service|page)\.html(?:[?#]|$)/.test(value)) return value;
   try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : ""; } catch { return ""; }
 }
+let lastTimezone, lastDateFormat;
+function clockFormat(timezone) {
+  if (timezone !== lastTimezone) {
+    lastDateFormat = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    lastTimezone = timezone;
+  }
+  return lastDateFormat;
+}
 function normalizeHours(input) {
   let timezone = typeof input?.timezone === "string" ? input.timezone : "Asia/Bishkek";
-  try { new Intl.DateTimeFormat("en", { timeZone: timezone }).format(); } catch { timezone = "Asia/Bishkek"; }
+  try { clockFormat(timezone); } catch { timezone = "Asia/Bishkek"; }
   const weekdays = Array.isArray(input?.weekdays) ? [...new Set(input.weekdays.filter(day => Number.isInteger(day) && day >= 0 && day <= 6))] : [1, 2, 3, 4, 5];
   const valid = value => typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
   return { timezone, weekdays, start: valid(input?.start) ? input.start : "08:00", end: valid(input?.end) ? input.end : "17:00" };
 }
 function workingHours(hours, date) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: hours.timezone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date).map(part => [part.type, part.value]));
+  const parts = Object.fromEntries(clockFormat(hours.timezone).formatToParts(date).map(part => [part.type, part.value]));
   const weekday = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[parts.weekday], current = parts.hour + ":" + parts.minute;
   return hours.weekdays.includes(weekday) && hours.start < hours.end && current >= hours.start && current < hours.end;
 }
@@ -84,9 +92,19 @@ function createAssistant(options) {
     }
   }
   function serialized(fn) { const operation = queue.catch(() => {}).then(async () => { await ready; const release = await lock(); try { return await fn(); } finally { await release(); } }); queue = operation.catch(() => {}); return operation; }
-  function withStore(fn, write = true) {
+  async function readStore() {
+    const state = await read(storeFile, { schemaVersion: 1, conversations: [] });
+    if (!Array.isArray(state.conversations)) fail(503, "store_unavailable");
+    return state;
+  }
+  async function withStore(fn, write = true) {
+    // Files are replaced atomically. Reading a current snapshot does not require a writer lock.
+    if (!write) {
+      const state = await readStore(), cutoff = time() - RETENTION_DAYS * 86400000;
+      if (state.conversations.every(item => Date.parse(item.updatedAt) >= cutoff)) return fn(state);
+    }
     return serialized(async () => {
-      const state = await read(storeFile, { schemaVersion: 1, conversations: [] }); if (!Array.isArray(state.conversations)) fail(503, "store_unavailable");
+      const state = await readStore();
       const before = state.conversations.length, cutoff = time() - RETENTION_DAYS * 86400000;
       state.conversations = state.conversations.filter(item => Date.parse(item.updatedAt) >= cutoff);
       // Persist expiry even when the requested, now-expired capability correctly returns 404.
@@ -101,6 +119,7 @@ function createAssistant(options) {
     const snapshot = await options.getContent(), content = snapshot.content || snapshot, source = content.assistant || {};
     const config = {
       enabled: source.enabled === true,
+      specialistEnabled: (source.specialistEnabled ?? source.enabled) === true,
       title: translated(source.title, { ru: "Помощник SAEL", kg: "SAEL жардамчысы", en: "SAEL assistant" }, 200),
       welcome: translated(source.welcome, Object.fromEntries(Object.entries(TEXT).map(([lang, value]) => [lang, value.welcome]))),
       avatar: siteImagePath(source.avatar),
@@ -112,8 +131,10 @@ function createAssistant(options) {
   }
   async function availability(config, staffId) {
     const list = await presence(), isWorkingHours = workingHours(config.hours, new Date(time())), mine = staffId ? list.find(item => item.id === staffId && item.online) : null;
-    const result = { isWorkingHours, staffOnline: isWorkingHours && list.some(item => item.online), online: !!mine, available: isWorkingHours && !!mine, expiresAt: mine?.expiresAt || null };
-    Object.defineProperty(result, "onlineIds", { value: list.filter(item => item.online).map(item => item.id) });
+    const onlineIds = [...new Set(list.filter(item => item.online).map(item => item.id))];
+    const onlineCount = isWorkingHours && config.specialistEnabled ? onlineIds.length : 0;
+    const result = { isWorkingHours, onlineCount, staffOnline: onlineCount > 0, online: !!mine, available: onlineCount > 0 && !!mine, expiresAt: mine?.expiresAt || null };
+    Object.defineProperty(result, "onlineIds", { value: onlineIds });
     return result;
   }
   function trustedProxy(req) { const remote = String(req.socket.remoteAddress || "").replace(/^::ffff:/, ""); return String(process.env.CMS_TRUST_PROXY_IPS || process.env.TRUST_PROXY_IPS || "").split(",").map(value => value.trim()).includes(remote); }
@@ -147,15 +168,59 @@ function createAssistant(options) {
     const conversation = state.conversations.find(item => item.id === id); if (!conversation || !equal(conversation.tokenHash, hash(token))) fail(404, "not_found"); return conversation;
   }
   function find(state, id) { const conversation = state.conversations.find(item => item.id === id); if (!conversation) fail(404, "not_found"); return conversation; }
-  function view(conversation, available, admin = false) {
+  function sharedMessage(message) { const { staffId, ...publicMessage } = message; return publicMessage; }
+  function view(conversation, available, admin = false, summary = false) {
     const connected = conversation.status === "active" && available.onlineIds.includes(conversation.assignedTo);
-    const result = { id: conversation.id, locale: conversation.locale, status: conversation.status, createdAt: conversation.createdAt, updatedAt: conversation.updatedAt, messages: conversation.messages.map(item => { const { staffId, ...message } = item; return message; }), contact: conversation.contact || null, requestedAt: conversation.requestedAt || null, staffAvailable: available.staffOnline, staffConnected: connected, isWorkingHours: available.isWorkingHours, callbackSuggested: conversation.status === "callback" || (conversation.status === "active" && !connected) || (conversation.status === "waiting" && (!available.staffOnline || time() - Date.parse(conversation.requestedAt) >= WAIT_MS)), needsHuman: !!conversation.needsHuman, mode: conversation.mode || "knowledge" };
+    const result = { id: conversation.id, locale: conversation.locale, status: conversation.status, createdAt: conversation.createdAt, updatedAt: conversation.updatedAt,  contact: conversation.contact || null, requestedAt: conversation.requestedAt || null, staffAvailable: available.staffOnline, staffConnected: connected, isWorkingHours: available.isWorkingHours, callbackSuggested: conversation.status === "callback" || (conversation.status === "active" && !connected) || (conversation.status === "waiting" && (!available.staffOnline || time() - Date.parse(conversation.requestedAt) >= WAIT_MS)), needsHuman: !!conversation.needsHuman, mode: conversation.mode || "knowledge" };
+    if (summary) {
+      result.messageCount = conversation.messages.length;
+      result.lastMessage = result.messageCount ? sharedMessage(conversation.messages.at(-1)) : null;
+    } else result.messages = conversation.messages.map(sharedMessage);
     if (admin) { result.assignedTo = conversation.assignedTo || null; result.assignedName = conversation.assignedName || ""; result.notificationSent = !!conversation.notificationSent; }
     return result;
   }
   async function audit(event, conversationId, actorId) {
     const file = path.join(dataDir, "audit.jsonl");
     try { const stat = await fsp.stat(file).catch(() => null); if (stat?.size > 2 * 1024 * 1024) await fsp.rename(file, path.join(dataDir, "audit.previous.jsonl")); await fsp.appendFile(file, JSON.stringify({ at: stamp(), event, conversationId, actorId: actorId || null }) + "\n", { mode: 0o600 }); } catch { console.error("assistant_audit_write_failed"); }
+  }
+  function handoffContact(input, available) {
+    if (input.consent !== true) fail(400, "consent_required");
+    const name = plain(input.name, 120).replace(/[\r\n\t]/g, " "), email = plain(input.email, 254), phone = plain(input.phone, 80).replace(/[\r\n\t]/g, " ");
+    if (!name || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) || (phone && phone.replace(/\D/g, "").length < 5)) fail(400, "contact_invalid");
+    if (!available.staffOnline && !email && !phone) fail(400, "contact_required");
+    return { name, email, phone, consentAt: stamp() };
+  }
+  function referToStaff(conversation, contact, available) {
+    conversation.contact = contact;
+    conversation.handoffConsentAt = contact.consentAt;
+    conversation.requestedAt ||= contact.consentAt;
+    delete conversation.aiPending;
+    if (conversation.status !== "active") {
+      const status = available.staffOnline ? "waiting" : "callback";
+      if (conversation.status !== status) append(conversation, "system", TEXT[conversation.locale][status]);
+      conversation.status = status;
+    }
+    conversation.updatedAt = stamp();
+    const shouldNotify = !conversation.notificationAttemptedAt;
+    conversation.notificationAttemptedAt ||= stamp();
+    return shouldNotify;
+  }
+  async function sendHandoffNotice(conversation, available, content) {
+    await audit("handoff_requested", conversation.id);
+    if (typeof options.notify !== "function") return false;
+    // The request is already in the operator's inbox. Mail failures must not undo it.
+    const attempt = Promise.resolve().then(async () => {
+      const result = await options.notify({ conversation: view(conversation, available, true), contact: conversation.contact, content });
+      if (result?.sent !== true) return false;
+      await withStore(state => {
+        const current = state.conversations.find(item => item.id === conversation.id);
+        if (current) current.notificationSent = true;
+      });
+      return true;
+    }).catch(() => { console.error("assistant_notification_failed"); return false; });
+    let timer;
+    try { return await Promise.race([attempt, new Promise(resolve => { timer = setTimeout(() => resolve(false), 1000); })]); }
+    finally { clearTimeout(timer); }
   }
   async function aiReply(conversation, content, nonce) {
     let result;
@@ -202,16 +267,25 @@ function createAssistant(options) {
       if (pathname === "/api/assistant/config") {
         if (req.method !== "GET") fail(405, "method_not_allowed");
         const aiConfigured = typeof options.aiConfigured === "function" ? !!options.aiConfigured() : !!options.aiConfigured;
-        json(res, 200, { ...config, isWorkingHours: available.isWorkingHours, staffOnline: available.staffOnline, aiConfigured }); return true;
+        json(res, 200, { ...config, isWorkingHours: available.isWorkingHours, staffOnline: available.staffOnline, onlineCount: available.onlineCount, aiConfigured }); return true;
       }
       if (pathname === "/api/assistant/conversations") {
-        if (req.method !== "POST") fail(405, "method_not_allowed"); publicOrigin(req); if (!config.enabled) fail(503, "assistant_disabled"); rate("create:" + ip(req), 5, 3600000);
+        if (req.method !== "POST") fail(405, "method_not_allowed"); publicOrigin(req); rate("create:" + ip(req), 5, 3600000);
         const input = await body(req); if (input.consent !== true) fail(400, "consent_required");
+        const direct = input.intent === "specialist";
+        if (!(direct ? config.specialistEnabled : config.enabled)) fail(503, "assistant_disabled");
+        const contact = direct ? handoffContact(input, available) : null;
+        if (direct && (typeof input.text !== "string" || !input.text.trim() || input.text.length > 1500)) fail(400, "text_required");
         const token = crypto.randomBytes(32).toString("base64url"), id = crypto.randomUUID(), lang = locale(input.locale);
         const conversation = { id, tokenHash: hash(token), locale: lang, status: "ai", createdAt: stamp(), updatedAt: stamp(), consentAt: stamp(), messages: [], mode: "knowledge" };
-        append(conversation, "assistant", config.welcome[lang] || TEXT[lang].welcome);
+        if (direct) {
+          append(conversation, "user", input.text);
+          referToStaff(conversation, contact, available);
+        } else append(conversation, "assistant", config.welcome[lang] || TEXT[lang].welcome);
         await withStore(state => { if (state.conversations.length >= limit) fail(503, "capacity_reached"); state.conversations.push(conversation); });
-        await audit("conversation_created", id); json(res, 201, { id, token, conversation: view(conversation, available) }); return true;
+        await audit("conversation_created", id);
+        if (direct) await sendHandoffNotice(conversation, available, content);
+        json(res, 201, { id, token, conversation: view(conversation, available) }); return true;
       }
       const publicMatch = pathname.match(new RegExp(`^/api/assistant/conversations/(${ID})(?:/(messages|handoff|close))?$`));
       if (publicMatch) {
@@ -224,7 +298,6 @@ function createAssistant(options) {
           const conversation = await withStore(state => { const current = visitor(state, id, req); if (current.status !== "closed") { current.status = "closed"; delete current.aiPending; if (current.messages.length < MAX_MESSAGES) append(current, "system", TEXT[current.locale].closed); } return clone(current); });
           await audit("visitor_closed", id); json(res, 200, { conversation: view(conversation, available) }); return true;
         }
-        if (!config.enabled) fail(503, "assistant_disabled");
         if (action === "messages") {
           rate("message-ip:" + ip(req), 30, 60000); rate("message-conversation:" + id, 12, 60000);
           if (typeof input.text !== "string" || !input.text.trim() || input.text.length > 1500) fail(400, "text_required");
@@ -232,6 +305,7 @@ function createAssistant(options) {
           const nonce = crypto.randomUUID(); let runAi = false;
           let conversation = await withStore(state => {
             const current = visitor(state, id, req); if (current.status === "closed") fail(409, "conversation_closed");
+            if (!(current.status === "ai" ? config.enabled : config.specialistEnabled)) fail(503, "assistant_disabled");
             if (input.clientMessageId && current.messages.some(item => item.clientMessageId === input.clientMessageId)) return clone(current);
             if (current.aiPending && time() - current.aiPending.at < 30000) fail(409, "message_in_progress");
             if (current.messages.length >= MAX_MESSAGES - 1) fail(409, "conversation_limit");
@@ -243,27 +317,20 @@ function createAssistant(options) {
           json(res, 200, { conversation: view(conversation, await availability(config)) }); return true;
         }
         if (action === "handoff") {
-          rate("handoff:" + id, 3, 3600000); if (input.consent !== true) fail(400, "consent_required");
-          const name = plain(input.name, 120).replace(/[\r\n\t]/g, " "), email = plain(input.email, 254), phone = plain(input.phone, 80).replace(/[\r\n\t]/g, " ");
-          if (!name || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) || (phone && phone.replace(/\D/g, "").length < 5)) fail(400, "contact_invalid");
-          if (!available.staffOnline && !email && !phone) fail(400, "contact_required");
-          let notifyNeeded = false;
-          let conversation = await withStore(state => {
-            const current = visitor(state, id, req); if (current.status === "closed") fail(409, "conversation_closed");
-            current.contact = { name, email, phone, consentAt: stamp() }; current.handoffConsentAt = stamp(); current.requestedAt = current.requestedAt || stamp(); delete current.aiPending;
-            if (current.status !== "active") { current.status = available.staffOnline ? "waiting" : "callback"; append(current, "system", TEXT[current.locale][current.status === "waiting" ? "waiting" : "callback"]); }
-            notifyNeeded = !current.notificationAttemptedAt; current.notificationAttemptedAt = current.notificationAttemptedAt || stamp(); return clone(current);
+          if (!config.specialistEnabled) fail(503, "assistant_disabled");
+          rate("handoff:" + id, 3, 3600000);
+          const contact = handoffContact(input, available);
+          if (input.text !== undefined && (typeof input.text !== "string" || !input.text.trim() || input.text.length > 1500)) fail(400, "text_required");
+          let shouldNotify;
+          const conversation = await withStore(state => {
+            const current = visitor(state, id, req);
+            if (current.status === "closed") fail(409, "conversation_closed");
+            if (input.text) append(current, "user", input.text);
+            shouldNotify = referToStaff(current, contact, available);
+            return clone(current);
           });
-          let notificationSent = !!conversation.notificationSent;
-          if (notifyNeeded && typeof options.notify === "function") {
-            let deadline;
-            const attempt = Promise.resolve().then(() => options.notify({ conversation: view(conversation, available, true), contact: conversation.contact, content })).then(result => ({ sent: result?.sent === true, pending: false }), () => { console.error("assistant_notification_failed"); return { sent: false, pending: false }; });
-            const outcome = await Promise.race([attempt, new Promise(resolve => { deadline = setTimeout(() => resolve({ sent: false, pending: true }), 9000); })]);
-            clearTimeout(deadline); notificationSent = outcome.sent;
-            if (outcome.pending) attempt.then(result => { if (result.sent) return withStore(state => { const current = state.conversations.find(item => item.id === id); if (current) current.notificationSent = true; }); }).catch(() => console.error("assistant_notification_status_failed"));
-            conversation = await withStore(state => { const current = find(state, id); current.notificationSent = notificationSent; return clone(current); });
-          }
-          await audit("handoff_requested", id); json(res, 200, { conversation: view(conversation, available), notificationSent }); return true;
+          const notificationSent = shouldNotify ? await sendHandoffNotice(conversation, available, content) : !!conversation.notificationSent;
+          json(res, 200, { conversation: view(conversation, available), notificationSent }); return true;
         }
       }
       if (adminPath) {
@@ -271,7 +338,13 @@ function createAssistant(options) {
         if (pathname === "/api/admin/assistant/presence") {
           if (req.method === "POST") {
             const input = await body(req); if (typeof input.online !== "boolean") fail(400, "invalid_request");
-            await serialized(async () => { const list = (await presence()).filter(item => item.id !== user.id); if (input.online) list.push({ id: user.id, online: true, expiresAt: time() + PRESENCE_MS }); await atomic(presenceFile, list); });
+            const client = input.client ?? "legacy";
+            if (typeof client !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(client)) fail(400, "invalid_request");
+            await serialized(async () => {
+              const list = (await presence()).filter(item => item.id !== user.id || (item.client || "legacy") !== client);
+              if (input.online) list.push({ id: user.id, client, online: true, expiresAt: time() + PRESENCE_MS });
+              await atomic(presenceFile, list);
+            });
           } else if (req.method !== "GET") fail(405, "method_not_allowed");
           json(res, 200, await availability(config, user.id)); return true;
         }
@@ -279,7 +352,7 @@ function createAssistant(options) {
           if (req.method !== "GET") fail(405, "method_not_allowed");
           const conversations = await withStore(state => state.conversations
             .filter(item => visibleToOperator(item, user))
-            .map(item => { const result = view(item, available, true); result.messageCount = result.messages.length; result.lastMessage = result.messages.at(-1) || null; delete result.messages; return result; })
+            .map(item => view(item, available, true, true))
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), false);
           json(res, 200, { conversations }); return true;
         }
@@ -289,13 +362,14 @@ function createAssistant(options) {
           if (!action) { if (req.method !== "GET") fail(405, "method_not_allowed"); const conversation = await withStore(state => clone(findForOperator(state, id, user)), false); json(res, 200, { conversation: view(conversation, available, true) }); return true; }
           if (req.method !== "POST") fail(405, "method_not_allowed"); const input = await body(req);
           // Public availability follows office hours. A connected employee may voluntarily answer an existing request later.
-          if (action !== "close" && !(await availability(config, user.id)).online) fail(409, "staff_unavailable");
-          const conversation = await withStore(state => {
+          const conversation = await withStore(async state => {
+            const staff = await availability(config, user.id);
+            if (action !== "close" && !staff.online) fail(409, "staff_unavailable");
             const current = findForOperator(state, id, user); if (current.status === "closed") fail(409, "conversation_closed");
             if (action === "claim") {
               if (!["waiting", "callback", "active"].includes(current.status)) fail(409, "claim_required");
-              if (current.assignedTo && current.assignedTo !== user.id) fail(409, "already_claimed");
-              const first = current.status !== "active"; current.assignedTo = user.id; current.assignedName = plain(user.username, 80); current.status = "active"; delete current.aiPending;
+              if (current.assignedTo !== user.id && staff.onlineIds.includes(current.assignedTo)) fail(409, "already_claimed");
+              const first = current.assignedTo !== user.id; current.assignedTo = user.id; current.assignedName = plain(user.username, 80); current.status = "active"; delete current.aiPending;
               if (first) append(current, "system", TEXT[current.locale].active);
             } else if (action === "messages") {
               if (current.status !== "active" || current.assignedTo !== user.id) fail(409, "claim_required");

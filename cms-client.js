@@ -141,7 +141,7 @@
     if (!state.content) {
       try {
         const cached = JSON.parse(sessionStorage.getItem(snapshotKey));
-        if (validSnapshot(cached)) useSnapshot(cached);
+        if (validSnapshot(cached) && cached.revision >= Number(document.documentElement.dataset.cmsRevision || 0)) useSnapshot(cached);
       } catch {}
     }
     return state.content;
@@ -187,6 +187,8 @@
     return true;
   };
   function route() {
+    const clean = window.saelRoutes?.parse(location.pathname);
+    if (clean) return { ...clean, key:clean.kind === "service" ? "service:" + clean.serviceId : clean.kind === "custom" ? "custom:" + clean.slug : clean.kind };
     const name = location.pathname.split("/").pop();
     if (name === "about.html") return { kind: "about", key: "about" };
     if (name === "service.html") { const id = new URLSearchParams(location.search).get("service"); return { kind: "service", key: "service:" + id, serviceId: id }; }
@@ -206,16 +208,23 @@
     try { url = new URL(value, document.baseURI); } catch { return false; }
     if (url.origin !== location.origin || !["http:", "https:", "file:"].includes(url.protocol)) return true;
     const file = url.pathname.split("/").pop();
-    const kind = file === "about.html" ? "about" : file === "service.html" ? "service" : file === "page.html" ? "custom" : file === "index.html" || !file ? "home" : "";
+    const clean = window.saelRoutes?.parse(url.pathname);
+    const kind = clean?.kind || (file === "about.html" ? "about" : file === "service.html" ? "service" : file === "page.html" ? "custom" : file === "index.html" || !file ? "home" : "");
     if (!kind) return true;
-    const selected = pageFor({ kind, serviceId: url.searchParams.get("service"), slug: url.searchParams.get("slug") });
+    const serviceId = clean?.serviceId || url.searchParams.get("service");
+    const selected = pageFor({ kind, serviceId, slug: clean?.slug || url.searchParams.get("slug") });
     if (state.content.pages && (!selected || !published(selected))) return false;
-    if (kind === "service" && !(state.content.services || []).some(service => service.id === url.searchParams.get("service") && published(service))) return false;
+    if (kind === "service" && !(state.content.services || []).some(service => service.id === serviceId && published(service))) return false;
     if (selected && !localeText(selected.title, locale)) return false;
-    if (kind === "home" && url.hash) {
-      const id = url.hash.slice(1), sectionId = id === "request" ? "contacts" : id === "certificates" ? "quality" : id;
-      const known = ["hero", "about", "services", "quality", "equipment", "process", "clients", "requirements-band", "price", "faq", "partners", "contacts"];
-      if (known.includes(sectionId) && Array.isArray(state.content.sections)) return state.content.sections.some(section => section.page === "home" && section.id === sectionId && section.enabled !== false);
+    if (selected && url.hash && Array.isArray(state.content.sections)) {
+      const anchors = { request: "contacts", certificates: "quality" };
+      const id = url.hash.slice(1), target = kind === "home" && own(anchors,id) ? anchors[id] : id;
+      const section = state.content.sections.find(s => s.page === selected.id && (s.targetId || s.id) === target);
+      if (section) return published(section);
+      const builtins = kind === "home" ? ["hero", "about", "services", "quality", "equipment", "process", "clients", "requirements-band", "price", "faq", "partners", "contacts"]
+        : kind === "service" ? ["detail-overview","detail-methods","detail-samples","detail-result","detail-pricing","detail-faq","detail-related","detail-next"]
+        : kind === "about" ? ["company-overview","company-history","company-services","equipment","company-quality","company-next"] : [];
+      if (builtins.includes(target) || target.startsWith("cms-")) return false;
     }
     return true;
   }
@@ -223,7 +232,6 @@
     const label = localeText(item.label || item.title || item.name, locale);
     let href = safeUrl(item.url);
     if (!label || !href || !isAvailableLink(href, locale)) return null;
-    if (href.startsWith("#") && route().kind !== "home") href = "index.html" + href;
     const link = element("a", className, label);
     link.href = href;
     if (item.target === "_blank") { link.target = "_blank"; link.rel = "noopener noreferrer"; }
@@ -239,7 +247,8 @@
       if (!container) continue;
       container.replaceChildren();
       for (const item of menus[key].filter(published)) {
-        const link = makeLink(item, locale);
+        const menuItem = typeof item.url === "string" && item.url.startsWith("#") && route().kind !== "home" ? { ...item, url: "index.html" + item.url } : item;
+        const link = makeLink(menuItem, locale);
         if (link) container.append(link);
       }
       if (key === "header" && state.content.settings?.limsUrl) {
@@ -475,7 +484,8 @@
       hero.append(wrap); main.append(hero);
       const body = element("section", "cms-section"); const bodyWrap = element("div", "wrap"); bodyWrap.append(blocksNode(page.blocks, locale)); body.append(bodyWrap); main.append(body);
     }
-    const title = localeText(page.title, locale), description = localeText(page.description, locale);
+    if (document.documentElement.dataset.siteLocale === locale) return;
+    const title = localeText(page.seoTitle || page.title, locale), description = localeText(page.seoDescription || page.description, locale);
     if (title) document.title = title + " — " + (state.content.settings?.siteName || "SAEL");
     if (description) document.querySelector('meta[name="description"]')?.setAttribute("content", description);
     document.querySelector('meta[property="og:title"]')?.setAttribute("content", document.title);
@@ -485,9 +495,9 @@
     const locale = languages.includes(value) ? value : "ru";
     const current = route();
     const needsSnapshot = current.kind === "custom" || httpSite && current.kind === "service";
-    availabilityNote(locale, state.loadError && (!!state.content || !needsSnapshot));
+    availabilityNote(locale, state.loadError && (!!state.content || !needsSnapshot || !!document.documentElement.dataset.siteLocale));
     if (!state.content) {
-      if (needsSnapshot) unavailable(locale, false, httpSite);
+      if (needsSnapshot && !document.documentElement.dataset.siteLocale) unavailable(locale, false, httpSite);
       return;
     }
     const page = pageFor(current);

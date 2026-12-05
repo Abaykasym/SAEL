@@ -54,6 +54,16 @@
 .quote-inbox-detail dt { font-size: 14px; color: var(--muted); }
 .quote-inbox-detail dd { margin: 2px 0 0; white-space: pre-wrap; }
 .quote-inbox-items li > span:last-child { white-space: nowrap; }
+.quote-editor { margin: 1rem 0; max-width: 56rem; }
+.quote-editor > label { display: grid; gap: .3rem; margin: .8rem 0; font-weight: 600; }
+.quote-editor input[type="email"], .quote-editor select, .quote-editor textarea { border: 1px solid #abb1b6; border-radius: 4px; padding: .55rem; min-width: 0; width: 100%; background: #fff; color: var(--ink); }
+.quote-editor fieldset { margin: 1rem 0; padding: .8rem; border: 1px solid var(--line); min-width: 0; }
+.quote-editor legend { padding-inline: .3rem; font-weight: bold; }
+.quote-recipient { display: grid; grid-template-columns: auto minmax(7rem,1fr) auto; gap: .6rem; align-items: center; margin-bottom: .7rem; }
+.quote-controls { display: flex; gap: .6rem; flex-wrap: wrap; }
+.quote-editor [data-quote-message]:empty { display: none; }
+.quote-editor [data-quote-message] { margin-top: .7rem; }
+@media (max-width: 600px) { .quote-recipient { grid-template-columns: minmax(0,1fr) auto; } .quote-recipient label { grid-column: 1/-1; } }
 @media (max-width: 580px) {
   .quote-inbox-entry { flex-direction: column; }
   .quote-inbox-entry > span:last-child { display: flex; align-items: center; flex-wrap: wrap; }

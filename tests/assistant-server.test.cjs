@@ -142,6 +142,62 @@ test("rate limits, retention and failure fallback remain honest", async t => {
   const raw = await fs.readFile(path.join(f.assistant.dataDir, "conversations.json"), "utf8"); assert(!raw.includes(one.id));
 });
 
+test("a visitor can start a private staff chat directly with the automated assistant switched off", async t => {
+  const f = await fixture(t);
+  f.data.assistant.enabled = false;
+  f.data.assistant.specialistEnabled = true;
+  const path = "/api/assistant/conversations";
+  const payload = { intent: "specialist", locale: "kg", name: "Visitor", text: "What sample mass do you require?", consent: true };
+  assert.equal((await f.request(path, "POST", { ...payload, consent: false })).json.error, "consent_required");
+  assert.equal((await f.request(path, "POST", payload)).json.error, "contact_required");
+  const start = await f.request(path, "POST", { ...payload, email: "visitor@example.test" });
+  assert.equal(start.status, 201);
+  const { conversation, token, id } = start.json;
+  assert.equal(conversation.status, "callback");
+  assert.equal(conversation.locale, "kg");
+  assert.deepEqual(conversation.messages.map(message => message.actor), ["user", "system"]);
+  assert.equal(f.notifications.length, 1);
+  assert.equal(f.notifications[0].conversation.messages[0].text, payload.text);
+  await f.request(path + "/" + id + "/messages", "POST", { text: "One more detail" }, { "x-chat-token": token });
+  assert.equal(f.calls.length, 0);
+  assert.equal((await f.request(path, "POST", { locale: "ru", consent: true })).json.error, "assistant_disabled");
+  f.data.assistant.specialistEnabled = false;
+  assert.equal((await f.request(path, "POST", payload)).json.error, "assistant_disabled");
+});
+
+test("only one of two connected specialists claims each live request, another can continue after disconnection", async t => {
+  const f = await fixture(t);
+  const otherProcess = f.restart();
+  const presence = "/api/admin/assistant/presence";
+  const staff = ["staff-one", "staff-two"].map(id => ({ ...f.admin, "x-staff-id": id, "x-staff-role": "assistant_manager" }));
+  await Promise.all(staff.map((headers, index) => f.request(presence, "POST", { online: true }, headers, index ? otherProcess : f.assistant)));
+  // A second tab belongs to the same specialist. Closing it leaves the first tab online.
+  await f.request(presence, "POST", { online: true, client: "second-tab" }, staff[0]);
+  assert.equal((await f.request("/api/assistant/config")).json.onlineCount, 2);
+  await f.request(presence, "POST", { online: false, client: "second-tab" }, staff[0]);
+  const config = await f.request("/api/assistant/config");
+  assert.equal(config.json.onlineCount, 2);
+  assert(!config.text.includes("staff-one"));
+  const start = await f.request("/api/assistant/conversations", "POST", { intent: "specialist", name: "Visitor", consent: true, text: "My question" });
+  assert.equal(start.status, 201);
+  assert.equal(start.json.conversation.status, "waiting");
+  const url = "/api/admin/assistant/conversations/" + start.json.id;
+  const claims = await Promise.all(staff.map((headers, index) => f.request(url + "/claim", "POST", {}, headers, index ? otherProcess : f.assistant)));
+  assert.deepEqual(claims.map(result => result.status).sort(), [200, 409]);
+  const winner = claims.findIndex(result => result.status === 200);
+  const other = 1 - winner;
+  assert.equal((await f.request(url + "/messages", "POST", { text: "Unexpected second reply" }, staff[other])).status, 409);
+  await f.request(presence, "POST", { online: false }, staff[winner]);
+  assert.equal((await f.request("/api/assistant/config")).json.onlineCount, 1);
+  assert.equal((await f.request(url + "/claim", "POST", {}, staff[other])).status, 200);
+  await f.request(url + "/messages", "POST", { text: "Reply from the available specialist" }, staff[other]);
+  const visitor = await f.request("/api/assistant/conversations/" + start.json.id, "GET", undefined, { "x-chat-token": start.json.token });
+  assert.equal(visitor.json.conversation.messages.at(-1).text, "Reply from the available specialist");
+  assert(!visitor.text.includes("staff-one"));
+  assert(!visitor.text.includes("staff-two"));
+  assert.equal(f.calls.length, 0);
+});
+
 test("an abandoned partial lock from a crashed process is recovered", async t => {
   const f = await fixture(t), one = await f.create(), lock = path.join(f.assistant.dataDir, ".write-lock");
   await fs.writeFile(lock, "{partial"); const old = new Date(Date.now() - 180000); await fs.utimes(lock, old, old);

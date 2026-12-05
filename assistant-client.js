@@ -28,20 +28,25 @@
       waiting: "Your request is in the specialists’ queue. A reply will appear here when a staff member joins.", active: "A SAEL specialist has joined the conversation.", staffAway: "No staff member is connected right now. Your conversation is saved; you can leave contact details for a reply.", callback: "Your request has been saved. SAEL can reply during working hours using the contact details provided.", closed: "This conversation has ended. Start a new conversation for another question.", end: "End conversation", endTitle: "End this conversation?", endDescription: "You will no longer be able to send messages in this conversation.", endConfirm: "End conversation", newChat: "New conversation", unavailable: "The assistant is temporarily unavailable. Please contact the laboratory directly.", error: "The request could not be completed. Try again or contact the laboratory.", expired: "Your conversation session has expired. Start a new conversation and confirm your consent to message processing.", rateLimited: "Too many requests. Please try again in a moment.", inProgress: "The previous reply is still being prepared. Please wait a moment.", noQuestion: "Enter a question.", consentRequired: "Confirm your consent to message processing.", handoffConsentRequired: "Confirm your consent to share the contact details with a specialist.", note: "A SAEL specialist will confirm the method, turnaround and final price.", loading: "Loading conversation…", notSent: "The message was not sent.", minimizeHint: "Closing this window minimizes the chat and keeps the conversation in this tab."
     }
   };
+  const liveCopy = {
+    ru: { quick: "Чат со специалистом", contactInvalid: "Проверьте имя, email и телефон.", availableCount: "Специалисты онлайн", off: "Офлайн", unknown: "Проверяем статус", initial: "Ваш вопрос специалисту", additional: "Дополнить вопрос", consentDirect: "Согласен на обработку моего вопроса и контактов сотрудниками SAEL для ответа.", chat: "Переписка с лабораторией" },
+    kg: { quick: "Адис менен чат", contactInvalid: "Атыңызды, email жана телефонуңузду текшериңиз.", availableCount: "Онлайн адистер", off: "Офлайн", unknown: "Абалы текшерилүүдө", initial: "Адиске сурооңуз", additional: "Суроону толуктоо", consentDirect: "Жооп алуу үчүн суроомду жана байланыш маалыматтарымды SAEL кызматкерлеринин иштеп чыгуусуна макулмун.", chat: "Лаборатория менен кат алышуу" },
+    en: { quick: "Chat with a specialist", contactInvalid: "Check your name, email and phone number.", availableCount: "Specialists online", off: "Offline", unknown: "Checking availability", initial: "Your question for the specialist", additional: "Add to your question", consentDirect: "I agree to SAEL staff processing my question and contact details to reply.", chat: "Chat with the laboratory" }
+  };
   const state = { config: null, open: false, id: "", token: "", conversation: null, busy: false, creating: false, creation: null, restoring: false, poll: null, pollBusy: false, generation: 0, errorKey: "", errorText: "", consent: false, handoffOpen: false, endOpen: false, handoffBusy: false, ending: false, messageSignature: "", lastConfig: 0, form: { name: "", email: "", phone: "", consent: false } };
   const refs = {};
   function lang() { const value = typeof document!=="undefined" ? document.documentElement?.lang : "ru"; return value === "ky" || value === "kg" ? "kg" : value === "en" ? "en" : "ru"; }
-  function t(key) { return copy[lang()][key] || copy.ru[key] || key; }
+  function t(key) { return liveCopy[lang()][key] || copy[lang()][key] || copy.ru[key] || key; }
   function localized(value, fallback) { return typeof value === "string" ? value : value && (value[lang()] || value.ru || value.en) || fallback || ""; }
   function node(tag, className, text) { const result = document.createElement(tag); if (className) result.className = className; if (text !== undefined) result.textContent = text; return result; }
   function button(className, action) { const result = node("button", className); result.type = "button"; result.addEventListener("click", action); return result; }
-  function safeSource(value) { try { const url = new URL(String(value || ""), document.baseURI); return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : ""; } catch { return ""; } }
+  function safeSource(value) { try { const url = new URL(window.saelRoutes?.localLink(String(value || ""), lang(), location.pathname) || String(value || ""), document.baseURI); return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : ""; } catch { return ""; } }
   function sessionWrite() { try { if (state.id && state.token) sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ id: state.id, token: state.token })); else sessionStorage.removeItem(STORAGE_KEY); } catch {} }
   function sessionRead() { try { const value = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null"); if (value && typeof value.id === "string" && typeof value.token === "string" && value.id.length < 200 && value.token.length < 500) { state.id = value.id; state.token = value.token; } } catch { try { sessionStorage.removeItem(STORAGE_KEY); } catch {} } }
   function stopPolling() { if (state.poll) clearTimeout(state.poll); state.poll = null; }
   function clearConversation() { state.generation++; state.id = ""; state.token = ""; state.conversation = null; state.consent = false; state.handoffOpen = false; state.endOpen = false; state.messageSignature = ""; state.form = { name: "", email: "", phone: "", consent: false }; stopPolling(); sessionWrite(); }
   function expire() { clearConversation(); state.errorKey = "expired"; state.errorText = ""; render(); }
-  function errorFor(error) { if (error.status === 429) return "rateLimited"; if (error.code === "message_in_progress") return "inProgress"; if (error.code === "consent_required") return "consentRequired"; return "error"; }
+  function errorFor(error) { if (error.code === "contact_required") return "contactRequired"; if (error.code === "contact_invalid") return "contactInvalid"; if (error.status === 429) return "rateLimited"; if (error.code === "message_in_progress") return "inProgress"; if (error.code === "consent_required") return "consentRequired"; return "error"; }
   async function request(path, options) {
     const privateCall = path.startsWith("/api/assistant/conversations/");
     const settings = { method: "GET", credentials: "omit", cache: "no-store", ...options, headers: { Accept: "application/json", ...(privateCall && state.token ? { "X-Chat-Token": state.token } : {}), ...(options?.headers || {}) } };
@@ -64,8 +69,18 @@
     if (current && conversation.updatedAt === current.updatedAt && conversation.messages.length < current.messages.length) return;
     state.conversation = conversation; state.id = conversation.id || state.id; sessionWrite();
   }
-  async function refreshConfig() { const result = await request("/api/assistant/config"); state.config = result.settings ? { ...result.settings, ...result } : result; state.lastConfig = Date.now(); }
-  function staffAvailable() { if (state.conversation?.callbackSuggested || state.conversation?.status === "active" && state.conversation.staffConnected === false) return false; return typeof state.conversation?.staffAvailable === "boolean" ? state.conversation.staffAvailable : !!(state.config?.isWorkingHours && state.config?.staffOnline); }
+  async function refreshConfig() {
+    try {
+      const result = await request("/api/assistant/config");
+      state.config = result.settings ? { ...result.settings, ...result } : result;
+      state.lastConfig = Date.now();
+    } catch (error) {
+      state.lastConfig = 0;
+      if (state.config) render();
+      throw error;
+    }
+  }
+  function staffAvailable() { if (Date.now() - state.lastConfig >= 90000 || state.conversation?.callbackSuggested || state.conversation?.status === "active" && state.conversation.staffConnected === false) return false; return typeof state.conversation?.staffAvailable === "boolean" ? state.conversation.staffAvailable : !!(state.config?.isWorkingHours && state.config?.staffOnline); }
   async function refreshConversation() {
     if (!state.id || !state.token) return;
     const generation = state.generation, id = state.id;
@@ -74,15 +89,17 @@
   }
   function schedulePoll() {
     stopPolling();
-    if (!state.open || document.hidden || !state.id || !state.token || state.conversation?.status === "closed") return;
+    if (document.hidden) return;
+    const liveConversation = state.open && state.id && state.token && state.conversation?.status !== "closed";
+    if (!liveConversation && !state.config?.specialistEnabled) return;
     state.poll = setTimeout(async function () {
       state.poll = null;
-      if (!state.open || state.busy || state.handoffBusy || state.ending || state.pollBusy || document.hidden) { schedulePoll(); return; }
+      if (state.busy || state.handoffBusy || state.ending || state.pollBusy || document.hidden) { schedulePoll(); return; }
       state.pollBusy = true;
-      try { if (Date.now() - state.lastConfig > 30000) await refreshConfig(); await refreshConversation(); render(); }
+      try { if (Date.now() - state.lastConfig >= 30000) await refreshConfig(); if (liveConversation) await refreshConversation(); render(); }
       catch { /* Keep the conversation and draft available during a temporary polling failure. */ }
       finally { state.pollBusy = false; schedulePoll(); }
-    }, 5000);
+    }, liveConversation ? 5000 : 60000);
   }
   function statusText() {
     const status = state.conversation?.status;
@@ -90,7 +107,7 @@
     if (["waiting", "active", "callback", "closed"].includes(status)) return t(status);
     if (state.restoring) return t("loading");
     if (state.busy) return t("thinking");
-    if (state.config?.enabled === false) return t("unavailable");
+    if (state.config?.enabled === false && !state.config?.specialistEnabled && !state.handoffOpen) return t("unavailable");
     if (state.conversation?.needsHuman || state.conversation?.messages.some(message => message.needsHuman)) return t("humanNeeded");
     return "";
   }
@@ -145,16 +162,32 @@
     if (!refs.root || typeof document==="undefined" || !document.documentElement) return;
     renderPortrait();
     const closed = state.conversation?.status === "closed", hasConversation = !!state.conversation;
+    const specialistEnabled = !!state.config?.specialistEnabled;
+    const staffThread = hasConversation && !["ai", "closed"].includes(state.conversation.status);
+    const manual = state.handoffOpen || staffThread || !state.config?.enabled;
+    const known = Date.now() - state.lastConfig < 90000;
+    const count = known ? (state.config?.onlineCount || 0) : 0;
+    const availability = known ? (count ? t("availableCount") + ": " + count : t("off")) : t("unknown");
+    refs.quickStaff.hidden = state.open || !specialistEnabled;
+    refs.quickLabel.textContent = t("quick");
+    refs.quickStaff.setAttribute("aria-label", t("quick") + " · " + availability);
+    refs.quickStatus.textContent = availability;
+    refs.quickStatus.hidden = refs.quickStaff.hidden;
+    refs.quickStatus.classList.toggle("is-online", count > 0);
+    for (const entry of document.querySelectorAll("[data-specialist-chat]")) {
+      entry.hidden = !specialistEnabled;
+      entry.textContent = t("human") + " · " + availability;
+    }
     refs.root.lang = lang() === "kg" ? "ky" : lang();
     refs.launcherLabel.textContent = t("launcher"); refs.launcher.setAttribute("aria-label", t("launcher")); refs.launcher.setAttribute("aria-expanded", String(state.open));
-    refs.panel.hidden = !state.open; refs.launcher.hidden = state.open;
-    refs.title.textContent = localized(state.config?.title, t("title")); refs.close.setAttribute("aria-label", t("close")); refs.close.title = t("minimizeHint");
-    refs.mode.textContent = state.conversation?.status === "active" && state.conversation.staffConnected !== false ? t("staff") : state.config?.aiConfigured ? t("ai") : t("knowledge");
-    refs.availability.textContent = staffAvailable() ? t("online") : t("offline"); refs.availability.classList.toggle("is-online", staffAvailable());
+    refs.panel.hidden = !state.open; refs.launcher.hidden = state.open || !state.config?.enabled;
+    refs.title.textContent = manual ? t("chat") : localized(state.config?.title, t("title")); refs.close.setAttribute("aria-label", t("close")); refs.close.title = t("minimizeHint");
+    refs.mode.textContent = state.conversation?.status === "active" && state.conversation.staffConnected !== false ? t("staff") : manual ? t("quick") : state.config?.aiConfigured ? t("ai") : t("knowledge");
+    refs.availability.textContent = count || !known ? availability : t("offline"); refs.availability.classList.toggle("is-online", count > 0);
     refs.hoursLabel.textContent = t("hours"); refs.hours.textContent = hoursText();
-    refs.welcome.textContent = localized(state.config?.welcome, t("welcome")); refs.welcome.hidden = hasConversation;
-    refs.disclosure.textContent = state.config?.aiConfigured ? t("disclosureAi") : t("disclosureKnowledge"); refs.disclosure.hidden = hasConversation;
-    refs.consentRow.hidden = hasConversation; refs.consentLabel.textContent = t("consent"); refs.consent.checked = state.consent;
+    refs.welcome.textContent = localized(state.config?.welcome, t("welcome")); refs.welcome.hidden = hasConversation || manual;
+    refs.disclosure.textContent = state.config?.aiConfigured ? t("disclosureAi") : t("disclosureKnowledge"); refs.disclosure.hidden = hasConversation || manual;
+    refs.consentRow.hidden = hasConversation || manual; refs.consentLabel.textContent = t("consent"); refs.consent.checked = state.consent;
     const needsConsent = !hasConversation && !state.consent && state.errorKey === "consentRequired";
     refs.consentRow.classList.toggle("is-required", needsConsent);
     const consentHint = needsConsent ? t("consentRequired") : "";
@@ -166,20 +199,22 @@
       refs.consent.removeAttribute("aria-invalid");
       refs.consent.removeAttribute("aria-describedby");
     }
-    refs.suggestions.hidden = hasConversation; refs.suggestions.setAttribute("aria-label", t("suggestLabel"));
+    refs.suggestions.hidden = hasConversation || manual; refs.suggestions.setAttribute("aria-label", t("suggestLabel"));
     if (refs.suggestions.dataset.locale !== lang()) { refs.suggestions.dataset.locale = lang(); refs.suggestions.replaceChildren(); for (const question of t("suggestions")) { const suggestion = button("sael-assistant-suggestion", function () { refs.input.value = question; inputChanged(); refs.input.focus(); }); suggestion.textContent = question; refs.suggestions.append(suggestion); } }
     const status = statusText(); refs.status.textContent = status; refs.status.hidden = !status;
     refs.error.textContent = needsConsent ? "" : state.errorText || (state.errorKey ? t(state.errorKey) : "");
     refs.error.hidden = !refs.error.textContent;
     refs.label.textContent = t("question"); refs.input.placeholder = t("placeholder"); refs.send.textContent = state.busy ? t("sending") : t("send");
-    refs.input.disabled = closed || state.restoring || state.creating || state.config?.enabled === false;
+    refs.compose.hidden = state.handoffOpen || (!hasConversation && !state.config?.enabled);
+    refs.input.disabled = closed || state.restoring || state.creating || (staffThread ? !specialistEnabled : !state.config?.enabled);
     refs.send.disabled = state.busy || refs.input.disabled || !refs.input.value.trim();
     refs.compose.setAttribute("aria-busy", String(state.busy)); refs.counter.textContent = refs.input.value.length + " / " + MAX_TEXT; refs.note.textContent = t("note");
-    refs.human.textContent = t("human"); refs.human.hidden = closed || ["active", "waiting"].includes(state.conversation?.status) && !state.conversation?.callbackSuggested && !(state.conversation?.status === "active" && state.conversation.staffConnected === false); refs.human.disabled = state.busy || state.creating || state.handoffBusy || state.restoring || state.config?.enabled === false;
+    refs.human.textContent = t("human"); refs.human.hidden = state.handoffOpen || !specialistEnabled || closed || ["active", "waiting"].includes(state.conversation?.status) && !state.conversation?.callbackSuggested && !(state.conversation?.status === "active" && state.conversation.staffConnected === false); refs.human.disabled = state.busy || state.creating || state.handoffBusy || state.restoring;
     refs.end.textContent = t("end"); refs.end.hidden = !hasConversation || closed; refs.end.disabled = state.busy || state.handoffBusy || state.ending;
     refs.newChat.textContent = t("newChat"); refs.newChat.hidden = !closed;
     refs.handoff.hidden = !state.handoffOpen; refs.handoffTitle.textContent = t("handoffTitle"); refs.handoffIntro.textContent = staffAvailable() ? t("handoffLive") : t("handoffOffline");
-    refs.nameLabel.textContent = t("name") + " *"; refs.emailLabel.textContent = t("emailField"); refs.phoneLabel.textContent = t("phoneField"); refs.handoffConsentLabel.textContent = t("handoffConsent");
+    refs.nameLabel.textContent = t("name") + " *"; refs.emailLabel.textContent = t("emailField"); refs.phoneLabel.textContent = t("phoneField"); refs.handoffConsentLabel.textContent = hasConversation ? t("handoffConsent") : t("consentDirect");
+    refs.topicLabel.textContent = hasConversation ? t("additional") : t("initial") + " *"; refs.topic.required = !hasConversation;
     refs.handoffSend.textContent = state.handoffBusy ? t("handoffSending") : t("handoffSubmit"); refs.handoffSend.disabled = state.handoffBusy || state.busy; refs.handoffCancel.textContent = t("cancel");
     refs.endConfirm.hidden = !state.endOpen; refs.endTitle.textContent = t("endTitle"); refs.endDescription.textContent = t("endDescription"); refs.endAccept.textContent = t("endConfirm"); refs.endAccept.disabled = state.ending; refs.endCancel.textContent = t("cancel");
     renderContacts(); renderMessages();
@@ -229,14 +264,17 @@
   }
   async function openHandoff() {
     if (state.busy || state.handoffBusy) return;
-    if (!state.id && !state.consent) { promptForConsent(); return; }
+    if (!state.config?.specialistEnabled) return;
     state.errorKey = ""; state.errorText = "";
-    try { if (!await ensureConversation()) return; state.handoffOpen = true; state.endOpen = false; render(); refs.name.focus(); }
-    catch (error) { state.errorKey = errorFor(error); render(); }
+    state.handoffOpen = true; state.endOpen = false;
+    if (!refs.topic.value.trim()) refs.topic.value = refs.input.value;
+    refs.handoffConsent.checked = false;
+    render(); refs.name.focus();
   }
   async function handoff(event) {
     event.preventDefault(); if (state.handoffBusy || state.busy) return;
     state.form = { name: refs.name.value.trim(), email: refs.email.value.trim(), phone: refs.phone.value.trim(), consent: refs.handoffConsent.checked };
+    if (!state.id && !refs.topic.value.trim()) { state.errorKey = "noQuestion"; render(); refs.topic.focus(); return; }
     if (!state.form.name) { state.errorKey = "nameRequired"; render(); refs.name.focus(); return; }
     if (!staffAvailable() && !state.form.email && !state.form.phone) { state.errorKey = "contactRequired"; render(); refs.email.focus(); return; }
     if (!state.form.consent) { state.errorKey = "handoffConsentRequired"; render(); refs.handoffConsent.focus(); return; }
@@ -245,11 +283,19 @@
     try {
       const id = state.id, generation = state.generation;
       const body = { name: state.form.name, consent: true }; if (state.form.email) body.email = state.form.email; if (state.form.phone) body.phone = state.form.phone;
-      const result = await request("/api/assistant/conversations/" + encodeURIComponent(id) + "/handoff", { method: "POST", body });
+      const topic = refs.topic.value.trim();
+      if (topic) body.text = topic;
+      if (!id) { body.intent = "specialist"; body.locale = lang(); }
+      const result = await request(id ? "/api/assistant/conversations/" + encodeURIComponent(id) + "/handoff" : "/api/assistant/conversations", { method: "POST", body });
       if (generation !== state.generation || id !== state.id) return;
+      if (!id) { state.token = result.token; state.consent = true; }
       acceptConversation(result); state.handoffOpen = false; refs.handoffConsent.checked = false; state.form.consent = false;
-    } catch (error) { if ([401, 404].includes(error.status)) expire(); else state.errorKey = errorFor(error); }
-    finally { state.handoffBusy = false; render(); schedulePoll(); }
+      if (refs.input.value.trim() === topic) refs.input.value = "";
+      refs.topic.value = "";
+    } catch (error) {
+      if ([401, 404].includes(error.status)) expire(); else state.errorKey = errorFor(error);
+      if (error.code === "contact_required") { await refreshConfig().catch(() => {}); refs.email.focus(); }
+    } finally { state.handoffBusy = false; render(); schedulePoll(); if (!state.handoffOpen && state.open) refs.input.focus(); }
   }
   async function endConversation() {
     if (!state.id || state.ending) return;
@@ -258,7 +304,8 @@
     catch (error) { if ([401, 404].includes(error.status)) expire(); else state.errorKey = errorFor(error); }
     finally { state.ending = false; render(); schedulePoll(); }
   }
-  async function openPanel() {
+  async function openPanel(direct = false) {
+    const wantsStaff = direct === true || !state.config?.enabled;
     state.open = true; state.errorKey = ""; render();
     if (state.id && state.token && !state.conversation) {
       state.restoring = true; render();
@@ -266,12 +313,17 @@
       finally { state.restoring = false; render(); }
     }
     if (!state.open) return;
-    schedulePoll(); (state.conversation ? refs.input : refs.consent).focus();
+    if (wantsStaff && (!state.conversation || ["ai","closed"].includes(state.conversation.status))) {
+      if (state.conversation?.status === "closed") { clearConversation(); refs.input.value = refs.topic.value = refs.name.value = refs.email.value = refs.phone.value = ""; }
+      openHandoff();
+    } else (state.conversation ? refs.input : refs.consent).focus();
+    if (Date.now() - state.lastConfig >= 5000) refreshConfig().then(render).catch(() => {});
+    schedulePoll();
   }
-  function closePanel() { state.open = false; state.handoffOpen = false; state.endOpen = false; stopPolling(); render(); refs.launcher.focus(); }
+  function closePanel() { state.open = false; state.handoffOpen = false; state.endOpen = false; render(); schedulePoll(); (state.opener?.isConnected && !state.opener.hidden ? state.opener : refs.quickStaff.hidden ? refs.launcher : refs.quickStaff).focus(); }
   function build() {
     refs.root = node("div", "sael-assistant"); refs.root.id = "sael-assistant";
-    refs.launcher = button("sael-assistant-launcher", openPanel); refs.launcher.setAttribute("aria-controls", "sael-assistant-panel"); refs.launcher.setAttribute("aria-haspopup", "dialog");
+    refs.launcher = button("sael-assistant-launcher", function () { state.opener = refs.launcher; openPanel(); }); refs.launcher.setAttribute("aria-controls", "sael-assistant-panel"); refs.launcher.setAttribute("aria-haspopup", "dialog");
     const professor = refs.professor = node("img", "sael-assistant-professor");
     professor.alt = "";
     professor.width = 224;
@@ -285,9 +337,15 @@
     });
     refs.launcherLabel = node("span", "sael-assistant-launcher-label");
     refs.launcher.append(professor, refs.launcherLabel);
+    refs.quickStaff = button("sael-assistant-quick", () => { state.opener = refs.quickStaff; openPanel(true); });
+    refs.quickStaff.setAttribute("aria-haspopup", "dialog"); refs.quickStaff.setAttribute("aria-controls", "sael-assistant-panel");
+    refs.quickLabel = node("span");
+    refs.quickStatus = node("span", "sael-assistant-quick-status");
+    refs.quickStaff.append(refs.quickLabel, refs.quickStatus);
+    refs.quickStatus.setAttribute("aria-hidden", "true");
     refs.panel = node("section", "sael-assistant-panel"); refs.panel.id = "sael-assistant-panel"; refs.panel.setAttribute("role", "dialog"); refs.panel.setAttribute("aria-modal", "false"); refs.panel.setAttribute("aria-labelledby", "sael-assistant-title"); refs.panel.hidden = true;
     const header = node("header", "sael-assistant-header"), brand = node("div", "sael-assistant-brand");
-    const logo = node("img", "sael-assistant-logo"); logo.src = new URL("assets/sael-logo-mark.svg", document.baseURI).href; logo.alt = ""; logo.width = 40; logo.height = 40;
+    const logo = node("img", "sael-assistant-logo"); logo.src = "/assets/sael-logo-mark.svg"; logo.alt = ""; logo.width = 40; logo.height = 40;
     const heading = node("div"); refs.title = node("h2"); refs.title.id = "sael-assistant-title"; refs.mode = node("p", "sael-assistant-mode"); heading.append(refs.title, refs.mode); brand.append(logo, heading);
     refs.close = button("sael-assistant-close", closePanel); refs.close.textContent = "×"; header.append(brand, refs.close);
     refs.scroll = node("div", "sael-assistant-scroll");
@@ -301,8 +359,11 @@
     refs.handoffForm = node("form", "sael-assistant-handoff-form"); refs.handoffForm.addEventListener("submit", handoff);
     function field(key, type, autocomplete, required) { const label = node("label", "sael-assistant-field"), title = node("span"), input = node("input"); input.type = type; input.name = key; input.autocomplete = autocomplete; input.maxLength = key === "name" ? 120 : key === "email" ? 254 : 60; input.required = !!required; label.append(title, input); refs[key] = input; refs[key + "Label"] = title; refs.handoffForm.append(label); }
     field("name", "text", "name", true); field("email", "email", "email", false); field("phone", "tel", "tel", false);
+    const topicField = node("label", "sael-assistant-field");
+    refs.topicLabel = node("span"); refs.topic = node("textarea"); refs.topic.name = "topic"; refs.topic.rows = 2; refs.topic.maxLength = MAX_TEXT;
+    topicField.append(refs.topicLabel, refs.topic); refs.handoffForm.append(topicField);
     const handoffConsentRow = node("label", "sael-assistant-check"); refs.handoffConsent = node("input"); refs.handoffConsent.type = "checkbox"; refs.handoffConsent.required = true; refs.handoffConsentLabel = node("span"); handoffConsentRow.append(refs.handoffConsent, refs.handoffConsentLabel);
-    const handoffButtons = node("div", "sael-assistant-form-actions"); refs.handoffSend = node("button", "sael-assistant-primary"); refs.handoffSend.type = "submit"; refs.handoffCancel = button("sael-assistant-secondary", function () { state.handoffOpen = false; render(); refs.human.focus(); }); handoffButtons.append(refs.handoffSend, refs.handoffCancel); refs.handoffForm.append(handoffConsentRow, handoffButtons); refs.handoff.append(refs.handoffTitle, refs.handoffIntro, refs.handoffForm);
+    const handoffButtons = node("div", "sael-assistant-form-actions"); refs.handoffSend = node("button", "sael-assistant-primary"); refs.handoffSend.type = "submit"; refs.handoffCancel = button("sael-assistant-secondary", function () { if (!state.config?.enabled && !state.conversation) { closePanel(); return; } state.handoffOpen = false; render(); refs.human.focus(); }); handoffButtons.append(refs.handoffSend, refs.handoffCancel); refs.handoffForm.append(handoffConsentRow, handoffButtons); refs.handoff.append(refs.handoffTitle, refs.handoffIntro, refs.handoffForm);
     refs.endConfirm = node("section", "sael-assistant-end-confirm"); refs.endConfirm.hidden = true; refs.endTitle = node("h3"); refs.endDescription = node("p"); const endButtons = node("div", "sael-assistant-form-actions"); refs.endAccept = button("sael-assistant-primary", endConversation); refs.endCancel = button("sael-assistant-secondary", function () { state.endOpen = false; render(); refs.end.focus(); }); endButtons.append(refs.endAccept, refs.endCancel); refs.endConfirm.append(refs.endTitle, refs.endDescription, endButtons);
     refs.contacts = node("div", "sael-assistant-contacts"); refs.scroll.append(meta, intro, refs.suggestions, refs.log, refs.status, refs.error, refs.handoff, refs.endConfirm, refs.contacts);
     const bottom = node("div", "sael-assistant-bottom");
@@ -316,15 +377,21 @@
     refs.compose = node("form", "sael-assistant-compose"); refs.compose.addEventListener("submit", function (event) { event.preventDefault(); sendMessage(); }); refs.label = node("label", "sael-assistant-input-label"); refs.label.htmlFor = "sael-assistant-input";
     refs.input = node("textarea"); refs.input.id = "sael-assistant-input"; refs.input.name = "message"; refs.input.rows = 2; refs.input.maxLength = MAX_TEXT; refs.input.addEventListener("input", inputChanged); refs.input.addEventListener("keydown", function (event) { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); sendMessage(); } });
     const composeActions = node("div", "sael-assistant-compose-actions"); refs.counter = node("span", "sael-assistant-counter"); refs.counter.id = "sael-assistant-counter"; refs.input.setAttribute("aria-describedby", refs.counter.id); refs.send = node("button", "sael-assistant-primary"); refs.send.type = "submit"; composeActions.append(refs.counter, refs.send); refs.compose.append(refs.label, refs.input, composeActions);
-    const actions = node("div", "sael-assistant-actions"); refs.human = button("sael-assistant-human", openHandoff); refs.end = button("sael-assistant-text-button", function () { state.endOpen = true; state.handoffOpen = false; render(); refs.endAccept.focus(); }); refs.newChat = button("sael-assistant-human", function () { clearConversation(); state.errorKey = ""; refs.input.value = ""; refs.name.value = ""; refs.email.value = ""; refs.phone.value = ""; refs.handoffConsent.checked = false; render(); refs.consent.focus(); }); actions.append(refs.human, refs.end, refs.newChat);
-    refs.note = node("p", "sael-assistant-note"); bottom.append(refs.consentRow, refs.consentHint, refs.compose, actions, refs.note); refs.panel.append(header, refs.scroll, bottom); refs.root.append(refs.launcher, refs.panel); document.body.append(refs.root);
+    const actions = node("div", "sael-assistant-actions"); refs.human = button("sael-assistant-human", openHandoff); refs.end = button("sael-assistant-text-button", function () { state.endOpen = true; state.handoffOpen = false; render(); refs.endAccept.focus(); }); refs.newChat = button("sael-assistant-human", function () { clearConversation(); state.errorKey = ""; refs.input.value = ""; refs.name.value = ""; refs.email.value = ""; refs.phone.value = ""; refs.handoffConsent.checked = false; refs.topic.value = ""; render(); if (!state.config?.enabled) openHandoff(); else refs.consent.focus(); }); actions.append(refs.human, refs.end, refs.newChat);
+    refs.note = node("p", "sael-assistant-note"); bottom.append(refs.consentRow, refs.consentHint, refs.compose, actions, refs.note); refs.panel.append(header, refs.scroll, bottom); refs.root.append(refs.launcher, refs.quickStaff, refs.panel); document.body.append(refs.root);
     refs.root.addEventListener("keydown", function (event) { if (event.key === "Escape" && state.open) { event.preventDefault(); event.stopPropagation(); closePanel(); } });
-    document.addEventListener("visibilitychange", function () { if (document.hidden) stopPolling(); else if (state.open) { refreshConfig().then(refreshConversation).then(render).catch(function () {}).finally(schedulePoll); } });
+    document.addEventListener("click", function (event) {
+      const entry = event.target.closest?.("[data-specialist-chat], a[href='#specialist']");
+      if (!entry || !state.config?.specialistEnabled) return;
+      event.preventDefault(); state.opener = entry; openPanel(true);
+    });
+    window.addEventListener("hashchange", function () { if (location.hash === "#specialist" && state.config?.specialistEnabled) openPanel(true); });
+    document.addEventListener("visibilitychange", function () { if (document.hidden) stopPolling(); else { refreshConfig().then(() => state.open ? refreshConversation() : null).then(render).catch(function () {}).finally(schedulePoll); } });
     new MutationObserver(function (changes) { if (changes.some(change => change.attributeName === "lang")) { state.messageSignature = ""; render(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     render();
   }
   async function initialize() {
-    try { await refreshConfig(); if (state.config?.enabled === false) return; sessionRead(); build(); }
+    try { await refreshConfig(); if (!state.config?.enabled && !state.config?.specialistEnabled) return; sessionRead(); build(); if (location.hash === "#specialist" && state.config.specialistEnabled) openPanel(true); else schedulePoll(); }
     catch { /* A site without this feature's API keeps its normal interface. */ }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize, { once: true }); else initialize();

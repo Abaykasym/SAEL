@@ -6457,6 +6457,7 @@
   ],
   "assistant": {
     "enabled": true,
+    "specialistEnabled": true,
     "title": {
       "ru": "Помощник SAEL",
       "kg": "SAEL жардамчысы",

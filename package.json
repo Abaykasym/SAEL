@@ -16,6 +16,7 @@
   "dependencies": {
     "busboy": "^1.6.0",
     "dotenv": "^16.4.7",
-    "nodemailer": "^10.3.0"
+    "nodemailer": "^10.3.0",
+    "parse5": "7.3.0"
   }
 }
