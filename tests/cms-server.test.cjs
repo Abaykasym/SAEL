@@ -135,8 +135,15 @@ test("support invitations are scoped to a reserved login, single-use, revocable 
   const ownerCookie = f.cookie, ownerCsrf = f.csrf;
   const slots = async () => (await f.request("/api/admin/support/accounts")).json.accounts;
   assert.deepEqual((await slots()).map(row => [row.username, row.state]), [
-    ["manager1", "available"], ["manager2", "available"], ["manager3", "available"]
+    ["manager1", "available"], ["manager2", "available"], ["manager3", "available"],
+    ["support", "available"], ["support1", "available"], ["support2", "available"]
   ]);
+  for (const username of ["support", "support1", "support2"]) {
+    assert.equal((await f.request("/api/admin/users", "POST", { username, role: "admin", password })).status, 409);
+    const invitation = await issue(username);
+    assert.equal(invitation.status, 201);
+    assert.equal(invitation.json.username, username);
+  }
   assert.equal((await f.request("/api/admin/users", "POST", { username: "MANAGER1", role: "admin", password })).status, 409);
   const a = (await issue("manager1")).json, b = (await issue("manager2")).json;
   assert(a.token && b.token && a.token !== b.token);
@@ -186,16 +193,16 @@ test("support invitations are scoped to a reserved login, single-use, revocable 
 test("support edits only the chosen FAQ, preserving service content, other languages and concurrent changes", async t => {
   const f = await fixture(t), password = "Support-faq-password-for-test-92";
   f.loginResponse(await f.request("/api/admin/setup", "POST", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password }));
-  const { token } = (await f.request("/api/admin/support/invitations", "POST", { username: "manager3" })).json;
-  const activation = await f.request("/api/support/activate", "POST", { username: "manager3", token, fullName: "Специалист", email: "staff@example.test", password });
+  const { token } = (await f.request("/api/admin/support/invitations", "POST", { username: "support2" })).json;
+  const activation = await f.request("/api/support/activate", "POST", { username: "support2", token, fullName: "Специалист", email: "staff@example.test", password });
   f.loginResponse(activation);
   const logout = await f.request("/api/support/logout", "POST", {});
   assert.equal(logout.status, 200);
   assert.match(logout.headers.get("set-cookie"), /^sael_support_session=; Path=\/api\/support;/);
   assert.equal((await f.request("/api/support/session")).json.authenticated, false);
-  const login = await f.request("/api/support/login", "POST", { username: "Manager3", password });
+  const login = await f.request("/api/support/login", "POST", { username: "Support2", password });
   assert.equal(login.status, 200);
-  assert.equal(login.json.user.username, "manager3");
+  assert.equal(login.json.user.username, "support2");
   f.loginResponse(login);
   const get = async () => (await f.request("/api/support/faq")).json;
   const save = data => f.request("/api/support/faq", "PUT", data);
