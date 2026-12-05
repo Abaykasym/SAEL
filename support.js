@@ -344,11 +344,11 @@
       }
     }
   }
-  function summarySignature(row) { return JSON.stringify([row.updatedAt, row.messageCount, row.status, row.assignedTo, row.staffConnected, row.quotes]); }
+  function summarySignature(row) { return JSON.stringify([row.updatedAt, row.messageCount, row.status, row.assignedTo, row.staffConnected, row.assignedOnline, row.quotes]); }
   function drawList() {
     const filter = $("thread-filter").value;
     const rows = current.rows.filter(row => filter === "closed" ? row.status === "closed"
-      : filter === "mine" ? row.status === "active" && row.assignedTo === current.user.id
+      : filter === "mine" ? row.status !== "closed" && row.assignedTo === current.user.id
       : ["waiting", "callback", "active"].includes(row.status));
     const list = $("threads");
     const focused = document.activeElement.closest?.("button[data-id]")?.dataset.id;
@@ -424,14 +424,16 @@
     const own = row.assignedTo === current.user?.id, active = row.status === "active";
     const allowed = own && active && current.online;
     syncQuoteCards(row, allowed);
-    $("claim").hidden = !["waiting", "callback"].includes(row.status) && !(active && !own && !row.staffConnected);
+    const assignedElsewhere = !!row.assignedTo && !own;
+    const mayTakeOver = current.user?.canManageSupportPrices === true && !row.assignedOnline;
+    $("claim").hidden = row.status === "closed" || (active && own) || (assignedElsewhere && !mayTakeOver);
     $("claim").disabled = !current.online || current.sending;
     $("close-thread").hidden = row.status === "closed" || (!!row.assignedTo && !own);
     $("close-thread").disabled = current.sending;
     $("reply-form").elements.text.disabled = !allowed || current.sending;
     $("reply-form").querySelector("button").disabled = !allowed || current.sending;
     $("reply-hint").textContent = row.status === "closed" ? "Диалог завершён." : !current.online ? "Для ответа включите приём обращений."
-      : allowed ? "" : active && !own ? "Диалог ведёт другой специалист." : "Примите диалог, чтобы ответить.";
+      : allowed ? "" : assignedElsewhere && !mayTakeOver ? "Назначен другой специалист: " + (row.assignedName || "сотрудник поддержки") : "Примите диалог, чтобы ответить.";
   }
   $("reply-form").elements.text.oninput = event => { if (current.thread) current.drafts.set(current.thread, event.target.value); };
   async function threadAction(action) {

@@ -6,6 +6,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const net = require("node:net");
 const { siteImagePath } = require("./site-assets");
+const { journalRecord, applyEdit } = require("./assistant-journal");
 const { quoteFileRoute, handleQuoteFile, handoffBrowserToken } = require("./quote-discussions");
 const ID = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const MAX_MESSAGES = 80;
@@ -121,15 +122,120 @@ function createAssistant(options) {
     }
     return serialized(async () => {
       const state = await readStore();
-      const before = state.conversations.length, cutoff = time() - RETENTION_DAYS * 86400000;
-      state.conversations = state.conversations.filter(item => Date.parse(item.updatedAt) >= cutoff);
-      // Persist expiry even when the requested, now-expired capability correctly returns 404.
-      if (before !== state.conversations.length) await atomic(storeFile, state);
+      await retainState(state);
       const result = await fn(state);
       if (write) await atomic(storeFile, state);
       return result;
     });
   }
+  const archiveDir = path.join(dataDir, "journal-archive");
+  const validId = new RegExp("^" + ID + "$");
+  function archivePath(id) {
+    if (!validId.test(id)) fail(404, "not_found");
+    return path.join(archiveDir, id + ".json");
+  }
+  async function archiveSummaries() {
+    const files = await fsp.readdir(archiveDir).catch(error => { if (error.code === "ENOENT") return []; throw error; });
+    const ids = files.filter(file => file.endsWith(".json")).map(file => file.slice(0, -5)).filter(id => validId.test(id));
+    const records = [];
+    for (let i = 0; i < ids.length; i += 16) {
+      records.push(...await Promise.all(ids.slice(i, i + 16).map(id => read(archivePath(id), null))));
+    }
+    return records.filter(Boolean);
+  }
+  async function retainState(state) {
+    const cutoff = time() - RETENTION_DAYS * 86400000;
+    const expired = state.conversations.filter(item => !(Date.parse(item.updatedAt) >= cutoff));
+    if (!expired.length) return;
+    for (const chat of expired) {
+      const record = journalRecord(chat, TEXT, true);
+      if (!record) continue;
+      await fsp.mkdir(archiveDir, { recursive: true, mode: 0o700 });
+      await atomic(archivePath(chat.id), record);
+    }
+    // A crash after the archive write is recoverable; remove a transcript only after its summary is durable.
+    state.conversations = state.conversations.filter(item => Date.parse(item.updatedAt) >= cutoff);
+    await atomic(storeFile, state);
+  }
+  async function journalRecords() {
+    return withStore(async state => {
+      const records = new Map((await archiveSummaries()).map(record => [record.id, record]));
+      for (const chat of state.conversations) {
+        const record = journalRecord(chat, TEXT);
+        if (record) records.set(chat.id, record);
+      }
+      return [...records.values()];
+    }, false);
+  }
+  function editUnlinkedQuote(reference, operation) {
+    return serialized(async () => {
+      const state = await readStore();
+      if (state.conversations.some(chat => chat.quotes?.includes(reference)) ||
+          (await archiveSummaries()).some(record => record.quotes.includes(reference))) fail(409, "inquiry_conflict");
+      return operation();
+    });
+  }
+  function withJournalLock(operation, guard) {
+    return serialized(async () => {
+      if (guard) {
+        const state = await readStore(); await retainState(state);
+        const chat = state.conversations.find(item => item.id === guard.id);
+        const record = chat ? journalRecord(chat, TEXT) : await read(archivePath(guard.id), null);
+        if (!record || record.version !== guard.expectedVersion) fail(409, "inquiry_conflict");
+      }
+      return operation();
+    });
+  }
+  function editJournalConversation(id, input, beforeCommit) {
+    return serialized(async () => {
+      const state = await readStore();
+      await retainState(state);
+      const chat = state.conversations.find(item => item.id === id);
+      const current = chat ? journalRecord(chat, TEXT) : await read(archivePath(id), null);
+      if (!current) fail(404, "not_found");
+      const now = stamp();
+      if (input.respondedAt !== undefined) {
+        if (!["phone","email"].includes(input.firstResponseChannel) || typeof input.respondedAt !== "string" || !Number.isFinite(Date.parse(input.respondedAt)) || Date.parse(input.respondedAt) > Date.parse(now)) fail(400, "inquiry_update_invalid");
+        if (input.reference && !current.quotes.includes(input.reference)) fail(404, "not_found");
+        const start = input.reference ? (await options.quoteStore.detail(input.reference)).receivedAt : current.requestedAt;
+        if (Date.parse(input.respondedAt) < Date.parse(start)) fail(400, "inquiry_update_invalid");
+        input = { ...input, respondedAt: new Date(input.respondedAt).toISOString() };
+      }
+      const { record, added } = applyEdit(current, input, now, fail);
+      if (beforeCommit) await beforeCommit();
+      if (!added.length) return record;
+      if (!chat) { await atomic(archivePath(id), record); return record; }
+      chat.assignedTo = record.assignedTo; chat.assignedName = record.assignedName; chat.journalAssignedAt = record.assignedAt;
+      const closing = chat.status !== "closed" && record.status === "closed";
+      chat.status = record.status; chat.updatedAt = record.updatedAt; chat.journalEdits = record.journalEdits;
+      (chat.inquiryEvents ||= []).push(...added);
+      if (closing) {
+        delete chat.aiPending;
+        if (chat.messages.length < MAX_MESSAGES) append(chat, "system", TEXT[chat.locale].closed, { journalEvent:true });
+      }
+      await atomic(storeFile, state);
+      return journalRecord(chat, TEXT);
+    });
+  }
+  function closeConversation(chat, user) {
+    if (chat.status === "closed") return;
+    chat.status = "closed"; chat.updatedAt = stamp(); delete chat.aiPending;
+    (chat.inquiryEvents ||= []).push({ type: "closed", at: chat.updatedAt, actorId: user?.id || null, actorName: user ? staffDisplayName(user) || user.username || "" : "" });
+    if (chat.messages.length < MAX_MESSAGES) append(chat, "system", TEXT[chat.locale].closed, { journalEvent:true });
+  }
+  function inheritQuote(chat, reference, saved) {
+    if (!saved) return;
+    const edits = {};
+    for (const key of ["status", "statusAt", "firstResponseAt", "firstResponseChannel", "quotedAt", "completedAt"]) {
+      if (saved[key]) edits[key] = saved[key];
+    }
+    if (Object.keys(edits).length) (chat.journalEdits ||= {})[reference] = edits;
+    if (!chat.assignedTo && saved.owner?.id) {
+      chat.assignedTo = saved.owner.id; chat.assignedName = saved.owner.name || ""; chat.journalAssignedAt = saved.assignedAt || stamp();
+      (chat.inquiryEvents ||= []).push({ type:"assigned", at:chat.journalAssignedAt, assigneeId:chat.assignedTo, assigneeName:chat.assignedName });
+    }
+  }
+
   async function presence() {
     const state = await read(presenceFile, []);
     if (!Array.isArray(state)) fail(503, "store_unavailable");
@@ -227,7 +333,7 @@ function createAssistant(options) {
     return binding.conversation;
   }
   function find(state, id) { const conversation = state.conversations.find(item => item.id === id); if (!conversation) fail(404, "not_found"); return conversation; }
-  function sharedMessage(message) { const { staffId, requestHash, mailAccepted, proposalDigest, ...publicMessage } = message; return publicMessage; }
+  function sharedMessage(message) { const { staffId, requestHash, mailAccepted, proposalDigest, journalEvent, ...publicMessage } = message; return publicMessage; }
   function view(conversation, available, admin = false, summary = false) {
     const connected = conversation.status === "active" && available.onlineIds.includes(conversation.assignedTo);
     const result = { id: conversation.id, locale: conversation.locale, status: conversation.status, createdAt: conversation.createdAt, updatedAt: conversation.updatedAt,  contact: conversation.contact || null, requestedAt: conversation.requestedAt || null, staffAvailable: available.staffOnline, staffConnected: connected, isWorkingHours: available.isWorkingHours, callbackSuggested: conversation.status === "callback" || (conversation.status === "active" && !connected) || (conversation.status === "waiting" && (!available.staffOnline || time() - Date.parse(conversation.requestedAt) >= WAIT_MS)), needsHuman: !!conversation.needsHuman, mode: conversation.mode || "knowledge" };
@@ -239,7 +345,7 @@ function createAssistant(options) {
       result.lastVisitorId = visitorMessage?.id || null;
       result.lastVisitorAt = visitorMessage?.createdAt || null;
     } else result.messages = conversation.messages.map(sharedMessage);
-    if (admin) { result.assignedTo = conversation.assignedTo || null; result.assignedName = conversation.assignedName || ""; result.notificationSent = !!conversation.notificationSent; }
+    if (admin) { result.assignedOnline = available.onlineIds.includes(conversation.assignedTo); result.assignedTo = conversation.assignedTo || null; result.assignedName = conversation.assignedName || ""; result.notificationSent = !!conversation.notificationSent; }
     return result;
   }
   async function audit(event, conversationId, actorId) {
@@ -274,14 +380,12 @@ function createAssistant(options) {
     return { token, requestHash: hash(token) };
   }
   function referToStaff(conversation, contact, available, email) {
+    const previousRequest = conversation.requestedAt || conversation.handoffConsentAt;
+    if (!previousRequest) conversation.requestedVia = email || !available.staffOnline ? "offline" : "chat";
     conversation.contact = contact;
     conversation.handoffConsentAt = contact.consentAt;
-    conversation.requestedAt ||= contact.consentAt;
+    conversation.requestedAt = previousRequest || contact.consentAt;
     delete conversation.aiPending;
-    if (email) {
-      delete conversation.assignedTo;
-      delete conversation.assignedName;
-    }
     if (email || conversation.status !== "active") {
       const status = !email && available.staffOnline ? "waiting" : "callback";
       if (conversation.status !== status) {
@@ -377,10 +481,11 @@ function createAssistant(options) {
         const { reference, receipt, consent } = await body(req);
         if (consent !== true) fail(400, "consent_required");
         if (typeof reference !== "string" || typeof receipt !== "string") fail(400, "invalid_request");
-        const fields = await options.quoteStore.discussionDetails(reference, receipt);
         let browserToken, notify = false;
         const fallback = handoffBrowserToken(req, reference, receipt);
-        const chat = await withStore(state => {
+        const chat = await withStore(async state => {
+          const saved = options.quoteStore.discussionJournal ? await options.quoteStore.discussionJournal(reference, receipt) : null;
+          const fields = saved ? saved.fields : await options.quoteStore.discussionDetails(reference, receipt);
           const bound = browserBinding(state, chatCookie(req));
           let current = bound && !bound.session.forgotten ? bound.conversation : null;
           const linked = state.conversations.find(item => item.quotes?.includes(reference));
@@ -395,6 +500,7 @@ function createAssistant(options) {
             if (current?.id !== linked.id) fail(409, "quote_link_conflict");
             return linked;
           }
+          if ((await archiveSummaries()).some(record => record.quotes.includes(reference))) fail(409, "quote_link_conflict");
           if (!current || current.status === "closed") {
             if (state.conversations.length >= limit) fail(503, "capacity_reached");
             current = { id: crypto.randomUUID(), tokenHash: hash(crypto.randomBytes(32)), locale: locale(fields.language),
@@ -410,6 +516,8 @@ function createAssistant(options) {
           append(current, "user", requested[current.locale] + reference + ".");
           notify = referToStaff(current, contact, available, null);
           (current.quotes ||= []).push(reference);
+          (current.quoteLinkTimes ||= {})[reference] = stamp();
+          inheritQuote(current, reference, saved);
           return current;
         });
         if (browserToken) sendChatCookie(req, res, browserToken);
@@ -515,7 +623,7 @@ function createAssistant(options) {
           return true;
         }
         if (action === "close") {
-          const conversation = await withStore(state => { const current = visitor(state, id, req); if (current.status !== "closed") { current.status = "closed"; delete current.aiPending; if (current.messages.length < MAX_MESSAGES) append(current, "system", TEXT[current.locale].closed); } return clone(current); });
+          const conversation = await withStore(state => { const current = visitor(state, id, req); closeConversation(current); return clone(current); });
           await audit("visitor_closed", id); json(res, 200, { conversation: view(conversation, available) }); return true;
         }
         if (action === "messages") {
@@ -597,17 +705,23 @@ function createAssistant(options) {
             const current = findForOperator(state, id, user); if (current.status === "closed") fail(409, "conversation_closed");
             if (action === "claim") {
               if (!["waiting", "callback", "active"].includes(current.status)) fail(409, "claim_required");
-              if (current.assignedTo !== user.id && staff.onlineIds.includes(current.assignedTo)) fail(409, "already_claimed");
-              const first = current.assignedTo !== user.id; current.assignedTo = user.id; current.assignedName = staffDisplayName(user) || plain(user.username, 80); current.status = "active"; delete current.aiPending;
-              if (first) append(current, "system", TEXT[current.locale].active);
+              const other = current.assignedTo && current.assignedTo !== user.id;
+              const lead = user.role === "admin" || (user.role === "support" && user.canManageSupportPrices === true);
+              if (other && (!lead || staff.onlineIds.includes(current.assignedTo))) fail(409, "already_claimed");
+              const first = current.status !== "active" || current.assignedTo !== user.id;
+              if (current.assignedTo !== user.id) current.journalAssignedAt = stamp();
+              current.assignedTo = user.id; current.assignedName = staffDisplayName(user) || plain(user.username, 80); current.status = "active"; delete current.aiPending;
+              if (first) {
+                (current.inquiryEvents ||= []).push({ type:"claimed", at:stamp(), actorId:user.id, actorName:current.assignedName, assigneeId:user.id, assigneeName:current.assignedName });
+                append(current, "system", TEXT[current.locale].active, { journalEvent:true });
+              }
             } else if (action === "messages") {
               if (current.status !== "active" || current.assignedTo !== user.id) fail(409, "claim_required");
               if (typeof input.text !== "string" || !input.text.trim() || input.text.length > 1500) fail(400, "text_required");
               append(current, "staff", input.text, { staffId: user.id, staffName: staffDisplayName(user) });
             } else {
               if (user.role !== "admin" && current.assignedTo && current.assignedTo !== user.id) fail(409, "already_claimed");
-              current.status = "closed"; delete current.aiPending;
-              if (current.messages.length < MAX_MESSAGES) append(current, "system", TEXT[current.locale].closed);
+              closeConversation(current, user);
             }
             return clone(current);
           });
@@ -626,7 +740,7 @@ function createAssistant(options) {
   }
   const retentionTimer = setInterval(() => { withStore(() => null, false).catch(() => console.error("assistant_retention_cleanup_failed")); }, 3600000); retentionTimer.unref?.();
   ready.then(() => withStore(() => null, false)).catch(() => console.error("assistant_store_startup_failed"));
-  return { handle, ready, dataDir, close() { clearInterval(retentionTimer); } };
+  return { handle, ready, dataDir, journalRecords, editJournalConversation, editUnlinkedQuote, withJournalLock, close() { clearInterval(retentionTimer); } };
 }
 
 module.exports = { createAssistant, normalizeHours, workingHours };

@@ -9,7 +9,7 @@
   const state = { content:null, revision:null, csrf:"", user:null, view:"overview", lang:"ru", item:null, menu:"header", sectionPage:"all", dirty:false, busy:false, query:"", copyGroup:"hero", media:[], mediaPath:null, setup:false, setupAvailable:false, totpSecret:null, totpUrl:null, pendingDraft:null };
   const nav = [
     ["overview","Обзор","◫","РАБОЧЕЕ ПРОСТРАНСТВО"],["pages","Страницы","▤"],["sections","Разделы страниц","▥"],["menus","Меню и навигация","☷"],["copy","Тексты сайта","T"],
-    ["quoteRequests","Заявки на КП","▤","ОБЩЕНИЕ С КЛИЕНТАМИ"],["assistant","ИИ-помощник","✦"],["assistantInbox","Диалоги","◌"],
+    ["inquiries","Журнал обращений","▦","ОБЩЕНИЕ С КЛИЕНТАМИ"],["quoteRequests","Заявки на КП","▤"],["assistant","ИИ-помощник","✦"],["assistantInbox","Диалоги","◌"],
     ["services","Услуги","⚗","МАТЕРИАЛЫ ЛАБОРАТОРИИ"],["priceEntries","Прайс-лист","≡"],["faqs","Частые вопросы","?"],["documents","Документы","▱"],["equipment","Оборудование","⌘"],["partners","Партнёры","◇"],
     ["media","Медиатека","▧","НАСТРОЙКИ"],["images","Изображения сайта","▣"],["aboutContent","О компании","◎"],["processSteps","Этапы анализа","↗"],["clientSteps","Шаги для клиентов","→"],["settings","Общие настройки","⚙"],["backups","История и восстановление","↶"],["users","Пользователи","♙"]
   ];
@@ -75,11 +75,12 @@
   }
   function languageSwitch() { return '<div class="lang-switch" role="group" aria-label="Язык редактирования">'+langs.map(lang=>'<button type="button" data-action="language" data-lang="'+lang+'" class="'+(lang===state.lang?"active":"")+'" aria-pressed="'+(lang===state.lang)+'">'+lang.toUpperCase()+'</button>').join("")+'</div>'; }
   function drawNav() {
-    const items = isManager() ? managerNav : nav.filter(([id]) => !["users","quoteRequests"].includes(id) || isAdmin());
+    const items = isManager() ? managerNav : nav.filter(([id]) => !["users","quoteRequests","inquiries"].includes(id) || isAdmin());
     $("#sidebar-nav").innerHTML=items.map(([id,name,icon,group])=>(group?'<p class="nav-group-label">'+esc(group)+'</p>':"")+'<button type="button" class="nav-item '+((state.view===id||id==="assistant"&&state.view==="assistantKnowledge")?"active":"")+'" data-action="navigate" data-view="'+id+'" '+((state.view===id||id==="assistant"&&state.view==="assistantKnowledge")?'aria-current="page"':"")+'><span class="nav-icon" aria-hidden="true">'+icon+'</span><span>'+esc(name)+'</span>'+(["pages","services","priceEntries","documents","equipment","partners"].includes(id)?'<span class="nav-count">'+(state.content?.[id]?.length||0)+'</span>':"")+'</button>').join("");
   }
   function showAuth(session) {
     stopOperatorRuntime(false);
+    state.journal = null;
     state.user=null;state.users=[];state.media=[];state.mediaPath=null;state.backups=[];
     state.inboxConversations=[];state.inboxDrafts={};state.inboxDetails={};
     state.inboxSelectedId="";state.inboxDetailSignature="";state.inboxQuery="";
@@ -130,20 +131,24 @@
     finally { state.busy=false;updateSaveState(); }
   }
   function closeSidebar() { document.body.classList.remove("sidebar-open");$("#sidebar-toggle").setAttribute("aria-expanded","false");$("#sidebar-shade").hidden=true;$(".admin-main").inert=false; }
-  function navigate(view) {
-    if ((isManager() && !managerNav.some(([id])=>id===view)) || (["users","quoteRequests"].includes(view) && !isAdmin())) return;
-    if(view==="quoteRequests")state.quotePage=1;
+  function navigate(view, recordId) {
+    if ((isManager() && !managerNav.some(([id])=>id===view)) || (["users","quoteRequests","inquiries"].includes(view) && !isAdmin())) return;
+    if(view==="quoteRequests"){state.quotePage=1;state.quoteInitialReference=recordId || null;}
+    if(view==="assistantInbox" && recordId){
+      state.inboxSelectedId=recordId;state.inboxFilter="all";state.inboxQuery="";state.inboxDetailSignature="";
+    }
     if(state.view==="assistantInbox"&&view!=="assistantInbox")stopOperatorRuntime(false);
     state.view=view;state.item=null;state.query="";drawNav();render();closeSidebar();$("#workspace").focus();
   }
   function render() {
     $("#view-title").textContent=titleFor(state.view);
-    $("#view-eyebrow").textContent=state.view==="overview"?"ПАНЕЛЬ УПРАВЛЕНИЯ":state.view==="quoteRequests"?"ОБЩЕНИЕ С КЛИЕНТАМИ":state.view==="settings"?"ПАРАМЕТРЫ САЙТА":"РЕДАКТИРОВАНИЕ КОНТЕНТА";
+    $("#view-eyebrow").textContent=state.view==="overview"?"ПАНЕЛЬ УПРАВЛЕНИЯ":["quoteRequests","inquiries","assistantInbox"].includes(state.view)?"ОБЩЕНИЕ С КЛИЕНТАМИ":state.view==="settings"?"ПАРАМЕТРЫ САЙТА":"РЕДАКТИРОВАНИЕ КОНТЕНТА";
     const workspace=$("#workspace");
     if(state.view==="overview")workspace.innerHTML=overview();
     else if(state.view==="assistant"){workspace.innerHTML=assistantEditor();refreshAssistantConfig();}
     else if(state.view==="assistantInbox"){workspace.innerHTML=inboxEditor();startOperatorRuntime();}
-    else if(state.view==="quoteRequests")loadQuoteView();
+    else if(state.view==="quoteRequests"){loadQuoteView(state.quoteInitialReference);state.quoteInitialReference=null;}
+    else if(state.view==="inquiries")openJournal();
     else if(state.view==="users"){workspace.innerHTML='<div id="users-workspace" aria-live="polite"><p class="media-loading">Загружаем пользователей…</p></div>';loadUsers();}
     else if(state.view==="backups"){workspace.innerHTML='<div id="backups-workspace"><p class="media-loading">Загружаем историю изменений…</p></div>';loadBackups();}
     else if(state.view==="media") { workspace.innerHTML='<div id="media-workspace"><p class="media-loading">Загружаем файлы…</p></div>';loadMedia(false); }
@@ -440,8 +445,243 @@
     return Number(item.quantity).toLocaleString("ru-RU")+" "+label;
   }
   const quoteDelivery = {pending:"Ожидает отправки",sent:"Принято почтовым сервером",partial:"Часть адресов отклонена почтовым сервером",failed:"Письмо не доставлено"};
-  const quoteStages = {new:"Новая",in_progress:"В работе",proposal_sent:"КП отправлено",closed:"Закрыта"};
+  const quoteStages = {new:"Новый запрос",in_progress:"В работе",proposal_sent:"КП отправлено",closed:"Завершено"};
   const quoteDate = new Intl.DateTimeFormat("ru-RU",{timeZone:"Asia/Bishkek",dateStyle:"short",timeStyle:"short"});
+
+  const journalPath = "/api/admin/inquiries";
+  const journalStatuses = quoteStages;
+  const journalTypes = {quote:"Заявка на КП", chat:"Чат со специалистом", email:"Оффлайн-обращение"};
+  const journalChannels = {phone:"Телефон", email:"Электронная почта", chat:"Чат", proposal:"Коммерческое предложение"};
+  const journalEvents = {received:"Обращение получено", assigned:"Изменён ответственный", claimed:"Сотрудник принял обращение",  status_changed:"Изменён статус", responded:"Ответ сотрудника", proposal_sent:"КП отправлено", closed:"Обращение завершено"};
+  function journalOptions(entries, selected) {
+    return entries.map(([value, label]) => '<option value="'+esc(value)+'"'+(value===selected?' selected':'')+'>'+esc(label)+'</option>').join("");
+  }
+  function journalTime(value) {
+    const date = value && new Date(value);
+    return date && Number.isFinite(date.getTime()) ? '<time datetime="'+esc(value)+'">'+esc(quoteDate.format(date))+'</time>' : "—";
+  }
+  function journalDuration(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return "—";
+    if (seconds < 60) return Math.round(seconds)+" с";
+    const minutes = Math.floor(seconds / 60);
+    const hours = Math.floor(minutes / 60);
+    if (!hours) return minutes+" мин";
+    if (hours < 24) return hours+" ч "+(minutes % 60)+" мин";
+    return Math.floor(hours / 24)+" д "+(hours % 24)+" ч";
+  }
+  function journalLocalTime(iso) {
+    const instant = Date.parse(iso);
+    return Number.isFinite(instant) ? new Date(instant+6*60*60*1000).toISOString().slice(0,19) : "";
+  }
+  function journalTag(status) {
+    const key = Object.hasOwn(journalStatuses,status) ? status : "";
+    return '<span class="journal-status journal-status-'+key+'">'+esc(journalStatuses[key] || "—")+'</span>';
+  }
+  function journalOwners(owners, current) {
+    const pairs = owners.map(owner => [owner.id, owner.name]);
+    if (current && !owners.some(owner=>owner.id===current.id)) pairs.push([current.id,current.name]);
+    return pairs;
+  }
+  function openJournal() {
+    if (!isAdmin()) return;
+    const journal = state.journal ||= {page:1, q:"", type:"", status:"", ownerId:"", from:"", to:"", owners:[]};
+    const workspace = $("#workspace");
+    workspace.innerHTML = '<section class="panel journal-panel"><form data-journal-form="filter" class="journal-filters" aria-label="Поиск и фильтры журнала">'+
+      '<label>Поиск<input type="search" name="q" maxlength="200" placeholder="Клиент, номер КП, email" value="'+esc(journal.q)+'"></label>'+
+      '<label>Статус<select name="status">'+journalOptions([["","Все статусы"],...Object.entries(journalStatuses)],journal.status)+'</select></label>'+
+      '<label>Канал<select name="type">'+journalOptions([["","Все каналы"],...Object.entries(journalTypes)],journal.type)+'</select></label>'+
+      '<label>Ответственный<select name="ownerId"></select></label>'+
+      '<fieldset class="journal-period"><legend>Дата поступления по Бишкеку</legend><label>С даты<input type="date" name="from" value="'+esc(journal.from)+'"></label><label>По дату<input type="date" name="to" value="'+esc(journal.to)+'"></label></fieldset>'+
+      '<p class="form-message error" id="journal-period-error" hidden role="alert"></p>'+
+      '<div class="journal-controls"><button type="submit" class="button primary">Применить</button><button type="button" class="button" data-action="journal-reset">Сбросить</button></div></form>'+
+      '<div id="journal-results" aria-busy="true"></div></section>';
+    updateJournalOwnerFilter(journal);
+    loadJournalList();
+  }
+  function updateJournalOwnerFilter(journal) {
+    const select = $('[data-journal-form="filter"] select[name="ownerId"]');
+    if (!select) return;
+    const selected = select.options.length ? select.value : journal.ownerId;
+    const pairs = [["","Все сотрудники"],["unassigned","Без ответственного"],...journalOwners(journal.owners)];
+    if (selected && !pairs.some(([id]) => id===selected)) pairs.push([selected,"Ранее назначенный сотрудник"]);
+    select.innerHTML = journalOptions(pairs,selected);
+  }
+  function journalTable(rows) {
+    if (!rows.length) return '<p class="journal-empty">По выбранным условиям обращений нет.</p>';
+    const headings = ["Обращение","Клиент","Статус","Ответственный","Поступило","Первый ответ"];
+    const cell = (index, body) => '<td data-heading="'+headings[index]+'">'+body+'</td>';
+    return '<table class="journal-table"><caption class="sr-only">Найденные обращения</caption><thead><tr>'+headings.map(h=>'<th scope="col">'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(row=>{
+      const title = row.reference || row.subject || journalTypes[row.type] || "Обращение";
+      const subtitle = row.reference && row.subject ? row.subject : journalTypes[row.type];
+      const contact = row.company || row.person || row.email || row.phone || "—";
+      const contactLine = row.company && row.person ? row.person : row.email!==contact ? row.email : "";
+      return '<tr>'+cell(0,'<button class="journal-record-link" type="button" data-action="journal-open" data-id="'+esc(row.id)+'">'+esc(title)+'</button><small>'+esc(subtitle)+'</small>')+
+        cell(1,esc(contact)+(contactLine?'<small>'+esc(contactLine)+'</small>':""))+cell(2,journalTag(row.status))+
+        cell(3,esc(row.owner?.name || "Не назначен"))+cell(4,journalTime(row.receivedAt))+
+        cell(5,row.firstResponseAt?journalTime(row.firstResponseAt)+'<small>Через '+esc(journalDuration(row.responseSeconds))+'</small>':'<span class="muted">Ответ не зафиксирован</span>')+'</tr>';
+    }).join("")+'</tbody></table>';
+  }
+  function journalMetrics(metrics) {
+    if (!metrics) return "";
+    const cards = [
+      ["Получили ответ", metrics.answered], ["Без первого ответа", metrics.awaitingFirstReply],
+      ["Медиана до ответа", journalDuration(metrics.medianResponseSeconds)], ["Среднее до ответа", journalDuration(metrics.averageResponseSeconds)]
+    ];
+    return '<section class="journal-metrics" aria-label="Скорость ответа по всем найденным обращениям">'+cards.map(([label,value])=>'<div><span>'+label+'</span><strong>'+esc(value ?? "—")+'</strong></div>').join("")+'</section>';
+  }
+  async function loadJournalList() {
+    const journal = state.journal, host = $("#journal-results");
+    if (!host || !journal || !isAdmin()) return;
+    const request = journal.listRequest = (journal.listRequest || 0) + 1;
+    host.setAttribute("aria-busy","true");
+    host.innerHTML = '<p role="status">Загружаем журнал…</p>';
+    const query = new URLSearchParams({page:String(journal.page)});
+    for (const key of ["q","type","status","ownerId","from","to"]) if (journal[key]) query.set(key,journal[key]);
+    try {
+      const result = await api(journalPath+"?"+query);
+      if (!host.isConnected || request!==journal.listRequest) return;
+      journal.page = result.page;
+      journal.owners = result.owners || [];
+      updateJournalOwnerFilter(journal);
+      const pages = Math.max(1,Math.ceil(result.total/result.pageSize));
+      if (journal.page>pages) { journal.page=pages; return loadJournalList(); }
+      const pager = pages<2 ? "" : '<nav aria-label="Страницы журнала" class="quote-inbox-pages"><button type="button" class="button" data-action="journal-page" data-page="'+(result.page-1)+'" '+(result.page<=1?'disabled':'')+'>Назад</button><span>'+result.page+' / '+pages+'</span><button type="button" class="button" data-action="journal-page" data-page="'+(result.page+1)+'" '+(result.page>=pages?'disabled':'')+'>Далее</button></nav>';
+      host.innerHTML = journalMetrics(result.metrics)+'<div class="journal-results-heading"><h2>Обращения · '+esc(result.total)+'</h2><button type="button" class="button small" data-action="journal-refresh">Обновить</button></div>'+
+        '<p class="muted">Время указано по Бишкеку. Показатели учитывают все обращения по выбранным фильтрам.</p>'+journalTable(result.items)+pager;
+    } catch (error) {
+      if (host.isConnected && request===journal.listRequest) host.innerHTML='<p role="alert">'+esc(error.message)+'</p><button type="button" class="button" data-action="journal-refresh">Повторить</button>';
+    } finally { if (host.isConnected && request===journal.listRequest) host.setAttribute("aria-busy","false"); }
+  }
+
+  function journalHistory(item,history) {
+    if (!history.length) return '<p class="muted">Событий пока нет.</p>';
+    const firstReply = history.find(event => event.action==="responded" && event.at===item.firstResponseAt);
+    return '<ol class="journal-history">'+history.map(event=>{
+      const details = [];
+      if (event.status && journalStatuses[event.status]) details.push("Статус · "+journalStatuses[event.status]);
+      if (Object.hasOwn(event,"owner")) details.push(event.owner ? "Ответственный · "+event.owner.name : "Назначение снято");
+      if (journalChannels[event.channel]) details.push("Канал · "+journalChannels[event.channel]);
+      if (event.actor) details.push("Сотрудник · "+event.actor);
+      const late = event.recordedAt && Math.abs(Date.parse(event.recordedAt)-Date.parse(event.at))>=60000;
+      const title = event===firstReply ? "Первый ответ" : (journalEvents[event.action] || "Изменение обращения");
+      return '<li>'+journalTime(event.at)+'<div><strong>'+esc(title)+'</strong>'+details.map(detail=>'<small>'+esc(detail)+'</small>').join("")+
+        (late?'<small>Внесено '+journalTime(event.recordedAt)+'</small>':"")+'</div></li>';
+    }).join("")+'</ol>';
+  }
+  function journalDetail(item,owners,history) {
+    const contact = [item.company,item.person,item.email,item.phone].filter(Boolean).map(esc).join("<br>");
+    const fields = [
+      ["Канал",esc(journalTypes[item.type] || "—")],["Клиент",contact || "—"],
+      ["Поступило",journalTime(item.receivedAt)],["Первый ответ",journalTime(item.firstResponseAt)],
+      ["Время до первого ответа",esc(journalDuration(item.responseSeconds))],["Канал первого ответа",esc(journalChannels[item.firstResponseChannel] || "—")],
+      ["КП отправлено",journalTime(item.quotedAt)],["Завершено",journalTime(item.completedAt)]
+    ];
+    const ownerOptions = [["","Без ответственного"],...journalOwners(owners,item.owner)];
+    const source = (item.reference?'<button type="button" class="button small" data-action="journal-quote" data-id="'+esc(item.reference)+'">Открыть заявку на КП</button>':"")+
+      (item.conversationId?'<button type="button" class="button small" data-action="journal-chat" data-id="'+esc(item.conversationId)+'">Открыть диалог</button>':"");
+    const responseForm = item.firstResponseAt ? "" : '<form data-journal-form="response" class="journal-editor"><h3>Ответ вне сайта</h3><p class="muted">После разговора с клиентом или отправки письма зафиксируйте время первого ответа.</p>'+
+      '<label>Канал ответа<select name="firstResponseChannel" required><option value="">Выберите канал</option><option value="phone">Телефон</option><option value="email">Электронная почта</option></select></label>'+
+      '<label>Фактическое время ответа (Бишкек)<input type="datetime-local" name="respondedAt" step="1" min="'+esc(journalLocalTime(item.receivedAt))+'" aria-describedby="journal-response-time-hint"></label>'+
+      '<small class="muted" id="journal-response-time-hint">Оставьте поле пустым, чтобы записать текущее время.</small>'+
+      '<button type="submit" class="button">Зафиксировать ответ</button></form>';
+    const events = journalHistory(item,history);
+    return '<button type="button" class="button small" data-action="journal-list">← К журналу</button>'+
+      '<section class="panel journal-panel journal-detail"><header class="journal-results-heading"><h2 tabindex="-1">'+esc(item.reference || item.subject || journalTypes[item.type])+'</h2>'+journalTag(item.status)+'</header>'+
+      (item.subject && item.reference ? '<p>'+esc(item.subject)+'</p>':"")+'<dl class="journal-facts">'+fields.map(([label,html])=>'<div><dt>'+label+'</dt><dd>'+html+'</dd></div>').join("")+'</dl>'+
+      '<div class="journal-controls">'+source+'</div></section>'+
+      '<section class="panel journal-panel"><form data-journal-form="edit" class="journal-editor"><h3>Обработка обращения</h3>'+
+      '<label>Ответственный<select name="ownerId">'+journalOptions(ownerOptions,item.owner?.id || "")+'</select></label>'+
+      '<label>Статус<select name="status">'+journalOptions(Object.entries(journalStatuses),item.status)+'</select></label>'+
+      '<button type="submit" class="button primary">Сохранить изменения</button></form>'+responseForm+'</section>'+
+      '<section class="panel journal-panel"><h3>История обращения</h3>'+events+'</section>';
+  }
+  async function loadJournalRecord(id,notice="",conflict=false) {
+    if (!isAdmin() || state.view!=="inquiries") return;
+    const journal = state.journal;
+    const host = document.createElement("div");
+    host.id = "journal-detail";
+    host.innerHTML = '<p role="status">Загружаем обращение…</p>';
+    $("#workspace").replaceChildren(host);
+    journal.item = null;
+    try {
+      const result = await api(journalPath+"/"+encodeURIComponent(id));
+      if (!host.isConnected) return;
+      journal.item = result.item;
+      journal.owners = result.owners || [];
+      host.innerHTML = (notice?'<p class="journal-notice" role="'+(conflict?'alert':'status')+'">'+esc(notice)+'</p>':"")+
+        journalDetail(result.item,journal.owners,result.history || []);
+      host.querySelector("h2").focus({preventScroll:true});
+    } catch (error) {
+      if (host.isConnected) host.innerHTML='<p role="alert">'+esc(error.message)+'</p><button type="button" class="button" data-action="journal-list">Вернуться к журналу</button>';
+    }
+  }
+  async function submitJournal(form) {
+    const journal = state.journal;
+    if (form.dataset.journalForm==="filter") {
+      const values = new FormData(form);
+      const dateError = form.querySelector("#journal-period-error");
+      if (values.get("from") && values.get("to") && values.get("from")>values.get("to")) {
+        dateError.textContent = "Конечная дата должна совпадать с начальной датой или быть позже.";
+        dateError.hidden = false; form.elements.to.focus(); return;
+      }
+      dateError.hidden = true;
+      for (const key of ["q","status","type","ownerId","from","to"]) journal[key] = String(values.get(key) || "").trim();
+      journal.page = 1;
+      return loadJournalList();
+    }
+    const item = journal.item;
+    const host = form.closest("#journal-detail");
+    if (!item || !host || host.getAttribute("aria-busy")==="true") return;
+    const body = {revision:item.revision};
+    if (form.dataset.journalForm==="response") {
+      const channel = form.elements.firstResponseChannel.value;
+      if (!["phone","email"].includes(channel) || item.firstResponseAt) return;
+      const confirmText = channel==="phone" ? "Вы уже ответили клиенту по телефону?" : "Вы уже отправили клиенту ответ по электронной почте?";
+      const localTime = form.elements.respondedAt.value;
+      const instant = localTime ? new Date(localTime+"+06:00") : null;
+      if (instant && !Number.isFinite(instant.getTime())) { toast("Проверьте дату и время ответа.",true); return; }
+      const timeText = instant ? " Время ответа по Бишкеку — "+quoteDate.format(instant)+"." : " В журнал будет записано текущее время.";
+      if (!confirm(confirmText+timeText)) return;
+      body.firstResponseChannel = channel;
+      if (instant) body.respondedAt = instant.toISOString();
+    } else {
+      const status = form.elements.status.value, ownerId = form.elements.ownerId.value || null;
+      if (ownerId!==(item.owner?.id || null)) body.ownerId = ownerId;
+      if (status!==item.status) body.status = status;
+      if (!Object.hasOwn(body,"ownerId") && !body.status) { toast("Изменений нет."); return; }
+      if (body.status==="proposal_sent" && !confirm("Подтвердите, что коммерческое предложение уже отправлено клиенту.")) return;
+    }
+    host.setAttribute("aria-busy","true");
+    const controls = Array.from(host.querySelectorAll("form input, form select, form button"));
+    controls.forEach(control=>{control.disabled=true;});
+    try {
+      await api(journalPath+"/"+encodeURIComponent(item.id),{method:"PATCH",body});
+      if (host.isConnected) await loadJournalRecord(item.id,body.firstResponseChannel?"Первый ответ зафиксирован.":"Изменения сохранены.");
+    } catch (error) {
+      if (!host.isConnected) return;
+      if (error.status===409 && error.code==="inquiry_conflict") {
+        await loadJournalRecord(item.id,"Обращение изменил другой сотрудник. Показаны актуальные данные. Проверьте их и повторите нужную правку.",true);
+      } else if (error.code==="owner_invalid") {
+        await loadJournalRecord(item.id,"Сотрудник больше недоступен для назначения. Выберите другого ответственного.",true);
+      } else if (error.code==="inquiry_response_time_invalid") {
+        toast("Время ответа должно быть между поступлением обращения и текущим временем по Бишкеку.",true);
+        form.elements.respondedAt?.focus();
+      } else throw error;
+    } finally {
+      if (host.isConnected) { host.setAttribute("aria-busy","false"); controls.forEach(control=>{control.disabled=false;}); }
+    }
+  }
+  function journalAction(action,button) {
+    switch(action) {
+      case "journal-list": return openJournal();
+      case "journal-refresh": return loadJournalList();
+      case "journal-reset": state.journal=null; return openJournal();
+      case "journal-page": state.journal.page=Number(button.dataset.page); return loadJournalList();
+      case "journal-open": return loadJournalRecord(button.dataset.id);
+      case "journal-quote": return navigate("quoteRequests",button.dataset.id);
+      case "journal-chat": return navigate("assistantInbox",button.dataset.id);
+    }
+  }
 
   function quoteListMarkup(result) {
     const rows = result.requests.map(request => {
@@ -505,7 +745,7 @@
     const heading=reference?"Обработка заявки":"Получатели заявок на КП";
     const stages=Object.entries(quoteStages).map(([key,name])=>'<option value="'+key+'" '+(record.stage===key?'selected':'')+'>'+esc(name)+'</option>').join("");
     const intro=reference?"Отметьте представителей клиента. Выбранные адреса попадут в поле «Кому» и будут видны всем получателям письма.":"Отметьте сотрудников SAEL, которым будут приходить новые заявки и приложенные ТЗ.";
-    return '<form class="editor-card quote-editor" data-quote-editor data-reference="'+esc(reference||"")+'" data-revision="'+esc(record.revision)+'">'+
+    return '<form class="editor-card quote-editor" data-quote-editor data-reference="'+esc(reference||"")+'" data-revision="'+esc(record.revision)+'" data-journal-revision="'+esc(record.journalRevision || "")+'">'+
       '<h2>'+heading+'</h2>'+
       (reference?'<label>Статус заявки<select name="stage">'+stages+'</select></label>'+
       '<label>Внутренняя заметка<textarea name="note" maxlength="3000" rows="3">'+esc(record.note)+'</textarea></label>':'')+
@@ -543,7 +783,7 @@
       email:row.querySelector('[type="email"]').value.trim(),enabled:row.querySelector("[data-enabled]").checked
     }));
     const payload={revision:Number(form.dataset.revision),recipients};
-    if(reference){payload.stage=form.elements.stage.value;payload.note=form.elements.note.value;}
+    if(reference){payload.stage=form.elements.stage.value;payload.note=form.elements.note.value;if(form.dataset.journalRevision)payload.journalRevision=form.dataset.journalRevision;}
     form.dataset.saving="true";
     const controls=Array.from(form.querySelectorAll("input,button,textarea,select"));
     controls.forEach(control=>control.disabled=true);
@@ -555,6 +795,7 @@
     } catch(error) {
       const errors={quote_recipient_count:"Допускается до 20 адресов.",quote_recipient_invalid:"Проверьте адрес электронной почты в каждой строке.",
         quote_recipient_duplicate:"Один адрес указан дважды.",quote_recipient_required:"Отметьте хотя бы одного получателя заявок.",
+        inquiry_conflict:"Карточка изменилась в журнале обращений. Скопируйте нужные правки и откройте заявку заново.",
         quote_revision_conflict:"Другой администратор уже сохранил изменения. Скопируйте нужные правки и откройте раздел заново."};
       message.textContent=errors[error.code]||error.message;
     } finally {
@@ -986,6 +1227,7 @@
     const action=button.dataset.action,index=Number(button.dataset.index),path=button.dataset.path?JSON.parse(button.dataset.path):null;
     if(state.restoring){toast("Дождитесь завершения восстановления.");return;}
     if(action==="navigate")return navigate(button.dataset.view);
+    if(action.startsWith("journal-") && state.view==="inquiries" && isAdmin())return journalAction(action,button);
     if(action==="quote-list")return loadQuoteView();
     if(action==="quote-routing")return loadQuoteRouting();
     if(action==="quote-add-address"||action==="quote-remove-address"){
@@ -1173,6 +1415,11 @@
   });
   $("#save-button").addEventListener("click",save);
   document.addEventListener("submit",event=>{
+    if(event.target.matches("[data-journal-form]")){
+      event.preventDefault();
+      if(isAdmin() && state.view==="inquiries")submitJournal(event.target).catch(error=>toast(error.message,true));
+      return;
+    }
     if(event.target.matches("[data-quote-editor]")){event.preventDefault();saveQuoteEditor(event.target).catch(error=>toast(error.message,true));return;}
     if(event.target.id==="operator-reply-form"){event.preventDefault();sendOperatorReply(event.target).catch(error=>toast(error.message,true));}
     if(event.target.id==="support-create-form"){event.preventDefault();createSupportUser(event.target);return;}

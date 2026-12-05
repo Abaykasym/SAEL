@@ -18,6 +18,7 @@ const { setHandoffCookie } = require("./quote-discussions");
 const cms = createCms({root:ROOT,publicRoot:PUBLIC_ROOT,seed:JSON.parse(fs.readFileSync(path.join(ROOT,"cms-seed.json"),"utf8"))});
 const quoteStore = createQuoteStore(cms.dataDir);
 const { createAssistant } = require("./assistant-server");
+const { createInquiryJournal } = require("./inquiry-journal");
 const { defaultAssistant } = require("./assistant-config");
 const { sendSupportMail } = require("./support-mail");
 const { failureCategory: mailFailureCategory } = require("./scripts/check-mail.cjs");
@@ -26,6 +27,7 @@ const { createPublicPages } = require("./public-pages");
 const templatesDir = path.join(ROOT,"templates");
 const handlePublicPage = createPublicPages(fs.existsSync(templatesDir) ? templatesDir : PUBLIC_ROOT, cms.readSnapshot);
 const assistant = createAssistant({root:ROOT,quoteStore,getContent:cms.readSnapshot,authorizeAdmin:cms.authorizeAdmin,filterLivePresence:cms.filterLivePresence,answer:createAnswerer({root:ROOT}),aiConfigured:()=>!!process.env.OPENAI_API_KEY,notify:notifyAssistantHandoff});
+const inquiryJournal = createInquiryJournal({ quoteStore, cms, assistant });
 const PORT = Number(process.env.PORT || 8020);
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 1024 * 1024;
@@ -429,6 +431,21 @@ async function handleAdminQuoteRequest(req, res, pathname) {
   try {
     const user = await cms.authorizeAdmin(req, req.method !== "GET");
     if (user.role !== "admin") throw new QuoteError(403, "forbidden_role");
+    const actor = {id: user.id, name: user.fullName || user.username};
+    if (pathname === "/api/admin/inquiries") {
+      if (req.method !== "GET") throw new QuoteError(405, "method_not_allowed");
+      sendJson(res, 200, await inquiryJournal.list(new URL(req.url, "http://localhost").searchParams));
+      return;
+    }
+    if (pathname.startsWith("/api/admin/inquiries/")) {
+      let id;
+      try { id = decodeURIComponent(pathname.slice("/api/admin/inquiries/".length)); }
+      catch { throw new QuoteError(404, "inquiry_not_found"); }
+      if (req.method === "GET") sendJson(res, 200, await inquiryJournal.detail(id));
+      else if (req.method === "PATCH") sendJson(res, 200, await inquiryJournal.update(id, await cms.readJsonBody(req), actor));
+      else throw new QuoteError(405,"method_not_allowed");
+      return;
+    }
     if (pathname === "/api/admin/quote-requests/routing") {
       if (req.method === "GET") sendJson(res, 200, await quoteStore.routing(process.env.SAEL_QUOTE_TO));
       else if (req.method === "POST") sendJson(res, 200, await quoteStore.saveRouting(await cms.readJsonBody(req), user.username));
@@ -438,14 +455,14 @@ async function handleAdminQuoteRequest(req, res, pathname) {
     const workflow = pathname.match(/^\/api\/admin\/quote-requests\/([^/]+)\/workflow$/);
     if (workflow) {
       if (req.method !== "POST") throw new QuoteError(405, "method_not_allowed");
-      sendJson(res, 200, await quoteStore.saveWorkflow(workflow[1], await cms.readJsonBody(req), user.username));
+      sendJson(res, 200, await inquiryJournal.saveQuoteWorkflow(workflow[1], await cms.readJsonBody(req), actor));
       return;
     }
     if (req.method !== "GET") throw new QuoteError(405, "method_not_allowed");
     if (pathname === "/api/admin/quote-requests") {
       const page = Number(new URL(req.url, "http://localhost").searchParams.get("page") ?? 1);
       if (!Number.isSafeInteger(page) || page < 1) throw new QuoteError(400, "invalid_page");
-      sendJson(res, 200, await quoteStore.list(page));
+      sendJson(res, 200, await inquiryJournal.withQuoteListStages(await quoteStore.list(page)));
       return;
     }
     const match = pathname.match(/^\/api\/admin\/quote-requests\/([^/]+)(\/attachment)?$/);
@@ -453,7 +470,7 @@ async function handleAdminQuoteRequest(req, res, pathname) {
     if (match[2]) {
       quoteDownload(res, await quoteStore.download(match[1]));
     } else {
-      sendJson(res, 200, { request: await quoteStore.detail(match[1]) });
+      sendJson(res, 200, { request: await inquiryJournal.withQuoteStage(await quoteStore.detail(match[1])) });
     }
   } catch (error) {
     if (error.status && error.code) sendJson(res, error.status, { error: error.code });
@@ -503,7 +520,8 @@ const server = http.createServer(async (req, res) => {
     res.setHeader("X-Robots-Tag","noindex, nofollow, noarchive");
     res.setHeader("Cache-Control","no-store");
   }
-  if (pathname === "/api/admin/quote-requests" || pathname.startsWith("/api/admin/quote-requests/")) {
+  if (pathname === "/api/admin/quote-requests" || pathname.startsWith("/api/admin/quote-requests/")
+      || pathname === "/api/admin/inquiries" || pathname.startsWith("/api/admin/inquiries/")) {
     await handleAdminQuoteRequest(req, res, pathname);
     return;
   }

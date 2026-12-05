@@ -234,6 +234,43 @@ test("multipart submission reaches private inbox, staff email, localized confirm
   assert.equal((await app.submit({ research:"Legacy text request", deadline:"By agreement" })).status, 200);
 });
 
+test("admin inquiry API protects visitor records, lists active specialists, records answers and enforces revisions",async t=>{
+  const app=await localApp(t), path="/api/admin/inquiries", address=app.origin+path;
+  const password=randomUUID(), setup=await app.adminPost("/api/admin/setup",{token:app.token,username:"owner",password});
+  const cookie=setup.headers.get("set-cookie").split(";")[0], admin={cookie,"x-csrf-token":(await setup.json()).csrfToken};
+  assert.equal((await fetch(address)).status,401);
+  const cmsUser=await app.adminPost("/api/admin/users",{username:"content.manager",role:"assistant_manager",password},admin);
+  assert.equal(cmsUser.status,201);
+  const manager=await app.adminPost("/api/admin/login",{username:"content.manager",password});
+  assert.equal((await fetch(address,{headers:{cookie:manager.headers.get("set-cookie").split(";")[0]}})).status,403);
+  const invite=await app.adminPost("/api/admin/support/invitations",{username:"support1"},admin);
+  const activated=await app.adminPost("/api/support/activate",{username:"support1",token:(await invite.json()).token,
+    fullName:"Сотрудник SAEL",email:"staff@example.test",password});
+  const support=(await activated.json()).user;
+  assert.equal((await fetch(address,{headers:{cookie:activated.headers.get("set-cookie").split(";")[0]}})).status,401);
+  const {reference}=await (await app.submit({research:"Первая проба"})).json();
+  const page=await fetch(address,{headers:admin});
+  assert.equal(page.headers.get("cache-control"),"no-store");
+  const initial=await page.json();assert.equal(initial.items.length,1);assert.equal(initial.counts.new,1);
+  assert.deepEqual(initial.owners,[{id:support.id,name:support.fullName}]);
+  const id="quote:"+reference,item=initial.items[0], rowUrl=address+"/"+encodeURIComponent(id);
+  assert.equal(item.id,id);assert.equal(item.responseSeconds,null);
+  const patch=(data,headers=admin)=>fetch(rowUrl,{method:"PATCH",headers:{origin:app.origin,"content-type":"application/json",...headers},body:JSON.stringify(data)});
+  assert.equal((await patch({revision:item.revision,ownerId:support.id},{cookie})).status,403);
+  const assigned=await (await patch({revision:item.revision,ownerId:support.id})).json();
+  assert.equal(assigned.item.status,"in_progress");assert.equal(assigned.item.firstResponseAt,null);
+  assert.equal((await patch({revision:item.revision,status:"closed"})).status,409);
+  assert.equal((await patch({revision:assigned.item.revision,firstResponseChannel:"phone",respondedAt:"2099-01-01T00:00:00Z"})).status,400);
+  const answered=await (await patch({revision:assigned.item.revision,firstResponseChannel:"email",respondedAt:item.receivedAt})).json();
+  assert.equal(answered.item.firstResponseAt,item.receivedAt);
+  assert.equal(answered.item.firstResponseChannel,"email");assert.equal(answered.item.responseSeconds,0);
+  const data=await (await fetch(rowUrl,{headers:admin})).json();
+  assert(data.history.some(row=>row.action==="responded" && row.actor==="owner" && row.recordedAt));
+  assert.equal((await fetch(address+"?from=invalid",{headers:admin})).status,400);
+  const stats=await (await fetch(address+"?ownerId="+support.id+"&type=quote",{headers:admin})).json();
+  assert.deepEqual(stats.metrics,{answered:1,awaitingFirstReply:0,medianResponseSeconds:0,averageResponseSeconds:0});
+});
+
 test("routing and outgoing proposal contacts are separate, private and persist across workers", async t => {
   const app = await localApp(t);
   const setup = await app.adminPost("/api/admin/setup", { token: app.token, username:"reviewer", password:randomUUID() });

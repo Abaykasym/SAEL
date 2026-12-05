@@ -193,9 +193,27 @@ scenario("a specialist reads the quotation request and delivers a signed PDF in 
   const linked = await sessionResult();
   assert.equal(linked.id, id);
   assert.equal(linked.messages.filter(row => row.actor === "user" && row.text.includes(reference)).length, 1);
-  const setup = await specialist.request.post(origin + "/api/admin/setup", { headers: referenceHeaders, data: { token, username: "qaowner", password } });
+  const administrator = await profile("journal-admin");
+  const setup = await administrator.request.post(origin + "/api/admin/setup", { headers: referenceHeaders, data: { token, username: "qaowner", password } });
   assert.equal(setup.status(), 200);
-  const invite = await specialist.request.post(origin + "/api/admin/support/invitations", { headers: { ...referenceHeaders, "X-CSRF-Token": (await setup.json()).csrfToken },
+  async function journalEntry() {
+    const response = await administrator.request.get(origin + "/api/admin/inquiries?q=" + encodeURIComponent(reference));
+    assert.equal(response.status(), 200);
+    const rows = (await response.json()).items;
+    assert.equal(rows.length, 1, "A quotation and its discussion are one inquiry");
+    assert.equal(rows[0].reference, reference);
+    assert.equal(rows[0].conversationId, id);
+    return rows[0];
+  }
+  const incoming = await journalEntry();
+  const journalUrl = origin + "/api/admin/inquiries/" + encodeURIComponent(incoming.id);
+  assert.equal((await visitor.request.get(journalUrl)).status(), 401);
+  assert.equal((await administrator.request.patch(journalUrl, {headers: referenceHeaders, data: {revision: incoming.revision, status: "closed"}})).status(), 403);
+  assert.equal(incoming.status, "new");
+  assert.equal(incoming.owner, null);
+  assert.equal(incoming.firstResponseAt, null);
+  assert(Number.isFinite(Date.parse(incoming.receivedAt)));
+  const invite = await administrator.request.post(origin + "/api/admin/support/invitations", { headers: { ...referenceHeaders, "X-CSRF-Token": (await setup.json()).csrfToken },
     data: { username: "support2" } });
   assert.equal(invite.status(), 201);
   const active = await specialist.request.post(origin + "/api/support/activate", { headers: referenceHeaders, data: {
@@ -212,6 +230,10 @@ scenario("a specialist reads the quotation request and delivers a signed PDF in 
   await thread.click(); await staff.locator("#online").check(); await staff.locator("#claim").click();
   const card = staff.locator(".quote-card").filter({ hasText: reference });
   await card.getByRole("button", { name: "Открыть заявку" }).click();
+  const claimed = await journalEntry();
+  assert.equal(claimed.status, "in_progress");
+  assert.equal(claimed.owner.name, "Тестовый Специалист");
+  assert.equal(claimed.firstResponseAt, null, "Claiming a request is not a customer reply");
   for (const field of ["QA Mining", "Концентрат", "Срочно", "8", "Уточните график", "AAS", "visitor@example.test", "+996000000001"]) {
     await card.getByText(field, { exact: true }).waitFor();
   }
@@ -247,4 +269,33 @@ scenario("a specialist reads the quotation request and delivers a signed PDF in 
   await download.waitFor();
   const [fileDownload] = await Promise.all([customer.waitForEvent("download"), download.click()]);
   assert.deepEqual(await fs.readFile(await fileDownload.path()), signed);
+  const sent = await journalEntry();
+  assert.equal(sent.status, "proposal_sent");
+  assert.equal(sent.receivedAt, incoming.receivedAt);
+  assert.equal(sent.owner.id, claimed.owner.id);
+  assert.equal(sent.firstResponseAt, sent.quotedAt);
+  assert(Date.parse(sent.firstResponseAt) >= Date.parse(incoming.receivedAt));
+  const adminPage = await administrator.newPage();
+  assert.equal((await adminPage.goto(origin + "/admin")).status(), 200);
+  const journalButton = adminPage.getByRole("button", { name: /Журнал обращений/ });
+  await journalButton.waitFor({timeout:10000}).catch(async error => {
+    throw new Error("Admin journal did not open: " + (await adminPage.locator("body").innerText()).slice(0,450) + " (" + error.message + ")");
+  });
+  await journalButton.click();
+  const journalView = adminPage.locator("#workspace");
+  await journalView.getByText(reference, { exact: false }).first().waitFor();
+  const journalText = await journalView.innerText();
+  assert.match(journalText, /Тестовый Специалист/);
+  assert.match(journalText, /КП отправлено/);
+  await journalView.getByRole("button", {name: reference, exact: true}).click();
+  const statusForm = journalView.locator("form").filter({has: adminPage.getByRole("button", {name: "Сохранить изменения"})});
+  await statusForm.getByLabel("Статус").selectOption("closed");
+  const saved = adminPage.waitForResponse(r => r.request().method() === "PATCH" && r.url().includes("/api/admin/inquiries/"));
+  await statusForm.getByRole("button", {name: "Сохранить изменения"}).click();
+  assert.equal((await saved).status(), 200);
+  const done = await journalEntry();
+  assert.equal(done.status, "closed");
+  assert.equal(done.firstResponseAt, sent.firstResponseAt);
+  assert.equal(done.owner.id, sent.owner.id);
+  assert(Date.parse(done.completedAt) >= Date.parse(sent.quotedAt));
 });

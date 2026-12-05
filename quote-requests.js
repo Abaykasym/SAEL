@@ -84,6 +84,13 @@ async function readJson(file) { return JSON.parse(await fs.readFile(file, "utf8"
 
 const MAILBOX = /^[a-z\d!#$%&'*+\/=?^_`{|}~-]+(?:\.[a-z\d!#$%&'*+\/=?^_`{|}~-]+)*@(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/i;
 const QUOTE_STAGES = ["new", "in_progress", "proposal_sent", "closed"];
+function normalizeQuoteStage(value) {
+  if (QUOTE_STAGES.includes(value)) return value;
+  if (["processing", "working", "active"].includes(value)) return "in_progress";
+  if (["quoted", "sent"].includes(value)) return "proposal_sent";
+  if (["completed", "done"].includes(value)) return "closed";
+  return "new";
+}
 function recipients(items, required = true) {
   if (!Array.isArray(items) || items.length > 20) throw new QuoteError(400, "quote_recipient_count");
   const seen = new Set();
@@ -148,11 +155,17 @@ function createQuoteStore(dataDir, now = () => new Date()) {
   async function saveRouting(input, actor) {
     return saveRevision(routingDir, input.revision, { recipients: recipients(input.recipients) }, actor, now().toISOString());
   }
-  async function saveWorkflow(reference, input, actor) {
-    await detail(reference);
+  async function saveWorkflow(reference, input, actor, options = {}) {
+    const { workflow } = await detail(reference);
     if (!QUOTE_STAGES.includes(input.stage)) throw new QuoteError(400, "quote_stage_invalid");
     if (typeof input.note !== "string" || input.note.length > 3000) throw new QuoteError(400, "quote_note_invalid");
     const updates = { stage: input.stage, note: input.note.trim(), recipients: recipients(input.recipients, false) };
+    if (options.stageConfirmed) updates.stageConfirmed = true;
+    if (Object.hasOwn(workflow, "owner")) updates.owner = workflow.owner;
+    if (workflow.firstResponseAt) {
+      updates.firstResponseAt = workflow.firstResponseAt;
+      updates.firstResponseChannel = workflow.firstResponseChannel;
+    }
     return saveRevision(path.join(directory(reference), "workflow"), input.revision, updates, actor, now().toISOString());
   }
   async function detail(reference) {
@@ -166,6 +179,89 @@ function createQuoteStore(dataDir, now = () => new Date()) {
       if (error.code === "ENOENT") throw new QuoteError(404, "quote_not_found");
       throw error;
     }
+  }
+
+  const journalCache = new Map();
+  async function journalRecord(reference) {
+    const dir = directory(reference), workflowDir = path.join(dir, "workflow");
+    let files = [];
+    try { files = (await fs.readdir(workflowDir)).filter(name => /^\d{10}\.json$/.test(name)).sort(); }
+    catch (error) { if (error.code !== "ENOENT") throw error; }
+    const revision = files.length ? Number(files.at(-1).slice(0, 10)) : 0, cached = journalCache.get(reference);
+    if (cached && cached.revision === revision) return cached;
+    let record;
+    try { record = await readJson(path.join(dir, "request.json")); }
+    catch (error) { if (error.code === "ENOENT") throw new QuoteError(404, "quote_not_found"); throw error; }
+    const receivedAt = record.receivedAt || null;
+    const entry = { reference, fields: record.fields, receivedAt, revision, status: "new", statusAt: receivedAt,
+      owner: null, assignedAt: null, firstResponseAt: null, firstResponseChannel: null, quotedAt: null, completedAt: null,
+      updatedAt: receivedAt, history: [] };
+    for (const filename of files) {
+      const item = await readJson(path.join(workflowDir, filename)), status = normalizeQuoteStage(item.stage);
+      const at = item.updatedAt || null, actor = item.updatedBy || "";
+      if (at && item.firstResponseAt && !entry.firstResponseAt) {
+        entry.firstResponseAt = item.firstResponseAt;
+        entry.firstResponseChannel = item.firstResponseChannel || null;
+        entry.history.push({ at: item.firstResponseAt, recordedAt: at, action: "responded", actor, channel: entry.firstResponseChannel });
+      }
+      if (Object.hasOwn(item, "owner") && (entry.owner?.id || null) !== (item.owner?.id || null)) {
+        entry.owner = item.owner || null;
+        entry.assignedAt = at;
+        if (at) entry.history.push({ at, action: "assigned", actor, owner: entry.owner });
+      }
+      if (status !== entry.status || item.stageConfirmed) {
+        entry.status = status;
+        entry.statusAt = at;
+        if (at) entry.history.push({ at, action: status === "proposal_sent" || status === "closed" ? status : "status_changed", status, actor });
+        if (status === "proposal_sent" && at) {
+          entry.quotedAt ||= at;
+          if (!entry.firstResponseAt) { entry.firstResponseAt = at; entry.firstResponseChannel = "proposal"; }
+        }
+        entry.completedAt = status === "closed" ? at : null;
+      }
+      entry.updatedAt = at || entry.updatedAt;
+    }
+    if (journalCache.size >= 1000 && !journalCache.has(reference)) journalCache.delete(journalCache.keys().next().value);
+    journalCache.set(reference, entry);
+    return entry;
+  }
+  async function journalRecords() {
+    let dirs;
+    try { dirs = await fs.readdir(base, { withFileTypes: true }); }
+    catch (error) { if (error.code === "ENOENT") return []; throw error; }
+    const refs = dirs.filter(dir => dir.isDirectory() && REFERENCE.test(dir.name));
+    const records = [];
+    for (let i = 0; i < refs.length; i += 24) {
+      const batch = await Promise.all(refs.slice(i, i + 24).map(async dir => {
+        try { return await journalRecord(dir.name); }
+        catch (error) { if (error.code === "quote_not_found") return null; throw error; }
+      }));
+      records.push(...batch.filter(Boolean));
+    }
+    return records;
+  }
+  async function editJournal(reference, expected, change, actor) {
+    const [{ workflow }, previous] = await Promise.all([detail(reference), journalRecord(reference)]);
+    if (workflow.revision !== expected || previous.revision !== expected) throw new QuoteError(409, "inquiry_conflict");
+    const at = now().toISOString();
+    const accepting = previous.status === "new" && (change.owner || change.firstResponseChannel);
+    const stage = change.status || (accepting ? "in_progress" : previous.status);
+    const data = { stage, note: workflow.note || "", recipients: workflow.recipients };
+    if (change.status) data.stageConfirmed = true;
+    if (Object.hasOwn(change, "owner") || previous.assignedAt) data.owner = Object.hasOwn(change, "owner") ? change.owner : previous.owner;
+    const channel = previous.firstResponseChannel || change.firstResponseChannel || (stage === "proposal_sent" ? "proposal" : null);
+    if (previous.firstResponseAt || channel) {
+      data.firstResponseAt = previous.firstResponseAt || change.respondedAt || at;
+      data.firstResponseChannel = channel;
+    }
+    try { await saveRevision(path.join(directory(reference), "workflow"), expected, data, actor, at); }
+    catch (error) { if (error.code === "quote_revision_conflict") throw new QuoteError(409, "inquiry_conflict"); throw error; }
+    return journalRecord(reference);
+  }
+  async function discussionJournal(reference, receipt) {
+    const fields = await discussionDetails(reference, receipt);
+    const { owner, assignedAt, status, statusAt, firstResponseAt, firstResponseChannel, quotedAt, completedAt } = await journalRecord(reference);
+    return { fields, owner, assignedAt, status, statusAt, firstResponseAt, firstResponseChannel, quotedAt, completedAt };
   }
 
   async function nextNumber() {
@@ -305,7 +401,7 @@ function createQuoteStore(dataDir, now = () => new Date()) {
     return { filename: reference + ".pdf", data: await fs.readFile(proposalFile(reference, version)) };
   }
   return { accept, detail, list, download, markDelivery, routing, saveRouting, saveWorkflow,
-    discussionDetails, saveProposal, readProposal, discardProposal: (ref, version) => fs.unlink(proposalFile(ref, version)) };
+    journalRecord, journalRecords, editJournal, discussionJournal, discussionDetails, saveProposal, readProposal, discardProposal: (ref, version) => fs.unlink(proposalFile(ref, version)) };
 }
 
 function quoteDownload(res, file) {

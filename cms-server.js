@@ -1006,6 +1006,12 @@ function createCms(options) {
   return {
     handle, dataDir, ready, getContent: content, readSnapshot, validateContent, readJsonBody: body,
     filterLivePresence,
+    async journalOwners() {
+      const state = await auth();
+      return state.users.filter(user => accountActive(user) && accountRole(user) === "support")
+        .map(user => ({ id: user.id, name: user.fullName || user.username }))
+        .sort((a, b) => a.name.localeCompare(b.name, "ru"));
+    },
     authorizeAdmin: async (req, write, forPresence = false) => {
       const { item, user } = await session(req, !!write);
       const view = userView(user);

@@ -312,7 +312,7 @@ test("a visitor can start a private staff chat directly with the automated assis
   assert.equal((await f.request(path, "POST", payload)).json.error, "assistant_disabled");
 });
 
-test("only one of two connected specialists claims each live request, another can continue after disconnection", async t => {
+test("an ordinary operator can take over a disconnected colleague only after administrator reassignment", async t => {
   const f = await fixture(t);
   const otherProcess = f.restart();
   const presence = "/api/admin/assistant/presence";
@@ -336,6 +336,9 @@ test("only one of two connected specialists claims each live request, another ca
   assert.equal((await f.request(url + "/messages", "POST", { text: "Unexpected second reply" }, staff[other])).status, 409);
   await f.request(presence, "POST", { online: false }, staff[winner]);
   assert.equal((await f.request("/api/assistant/config")).json.onlineCount, 1);
+  assert.equal((await f.request(url + "/claim", "POST", {}, staff[other])).status, 409);
+  const [entry] = await f.assistant.journalRecords();
+  await f.assistant.editJournalConversation(entry.id, { expectedVersion: entry.version, actor: {id:"owner",name:"Admin"}, owner:{id:staff[other]["x-staff-id"],name:"Assigned specialist"} });
   assert.equal((await f.request(url + "/claim", "POST", {}, staff[other])).status, 200);
   await f.request(url + "/messages", "POST", { text: "Reply from the available specialist" }, staff[other]);
   const visitor = await f.request("/api/assistant/conversations/" + start.json.id, "GET", undefined, { "x-chat-token": start.json.token });
@@ -350,7 +353,7 @@ test("support users receive only shared conversations, identify replies by name 
     authorizeAdmin: async req => {
       const id = req.headers["x-support-id"];
       if (!id) throw Object.assign(new Error("unauthorized"), { status: 401, code: "unauthorized" });
-      return { id, role: "support", username: "manager" + id, fullName: id === "1" ? "Акыл Беков" : "manager2" };
+      return { id, role: "support", username: "manager" + id, fullName: id === "1" ? "Акыл Беков" : "manager2", canManageSupportPrices: id === "2" };
     }
   });
   const operator = { "x-support-id": "1" }, colleague = { "x-support-id": "2" };
@@ -388,13 +391,120 @@ test("support users receive only shared conversations, identify replies by name 
   assert.equal((await list()).json.conversations[0].lastVisitorId, next.lastVisitorId);
   // After disconnection, the new owner's login cannot become a public message label.
   await f.request(presence, "POST", { online: false, client: "operator-tab" }, operator);
-  await f.request(chat + "/claim", "POST", {}, colleague);
+  const ordinary = { "x-support-id": "4" };
+  await f.request(presence, "POST", { online:true }, ordinary);
+  assert.equal((await f.request(chat + "/claim", "POST", {}, ordinary)).status, 409);
+  assert.equal((await f.request(chat + "/claim", "POST", {}, colleague)).status, 200);
   await f.request(chat + "/messages", "POST", { text: "Продолжим" }, colleague);
   const takeover = await f.request(visitorUrl, "GET", undefined, visitorToken);
   assert.equal(takeover.json.conversation.messages.at(-1).staffName, "");
   assert(!takeover.text.includes("manager2"));
+  await f.request(presence, "POST", { online:false }, ordinary);
   f.advance(70000);
   assert.equal((await f.request("/api/assistant/config")).json.onlineCount, 0);
+});
+
+test("journal starts at the human handoff and archives the facts without credentials or a transcript", async t => {
+  const f = await fixture(t);
+  const ai = await f.create();
+  const visitor = "/api/assistant/conversations/" + ai.id;
+  await f.request(visitor + "/messages", "POST", {text: "Расскажите о лаборатории"}, ai.headers);
+  assert.deepEqual(await f.assistant.journalRecords(), []);
+  f.advance(1200000);
+  await f.request(visitor + "/handoff", "POST", { name:"Клиент архива", email:"journal@example.test", phone:"+996555000417", consent:true, text:"Вопрос о воде" }, ai.headers);
+  let [entry] = await f.assistant.journalRecords();
+  const received = new Date(f.options.now()).toISOString();
+  assert.equal(entry.requestedAt, received); assert.equal(entry.requestedVia, "offline");
+  assert.equal(entry.firstResponseAt, null); assert.equal(entry.subject, "Вопрос о воде");
+  const staff = "/api/admin/assistant/conversations/" + ai.id;
+  await f.request("/api/admin/assistant/presence", "POST", {online:true}, f.admin);
+  f.advance(60000);
+  assert.equal((await f.request(staff + "/claim", "POST", {}, f.admin)).status, 200);
+  [entry] = await f.assistant.journalRecords();
+  assert.equal(entry.assignedTo, "staff-1"); assert.equal(entry.acceptedAt, new Date(f.options.now()).toISOString());
+  assert.equal(entry.firstResponseAt, null);
+  f.advance(1000);
+  await f.request(staff + "/messages", "POST", {text:"Первый ответ специалиста"}, f.admin);
+  const replied = new Date(f.options.now()).toISOString();
+  f.advance(2000);
+  await f.request(visitor + "/close", "POST", {}, ai.headers);
+  const completed = new Date(f.options.now()).toISOString();
+  const before = (await f.assistant.journalRecords())[0];
+  assert.equal(before.firstResponseAt, replied); assert.equal(before.firstResponseChannel, "chat");
+  assert.equal(before.completedAt, completed);
+  assert.deepEqual(before.events.map(e => e.type), ["requested","claimed","responded","closed"]);
+  f.advance(366 * 86400000);
+  const after = (await f.restart().journalRecords())[0];
+  assert(after.archived); assert.equal(after.id, ai.id); assert.equal(after.requestedAt, received);
+  assert.equal(after.firstResponseAt, replied); assert.equal(after.completedAt, completed);
+  assert.equal(after.contact, null); assert.equal(after.subject, ""); assert.equal(after.events.length, 4);
+  const archivedBytes = await fs.readFile(path.join(f.assistant.dataDir, "journal-archive", ai.id + ".json"), "utf8");
+  for (const privateValue of [ai.token, "Клиент архива", "journal@example.test", "+996555000417", "Вопрос о воде", "Первый ответ специалиста", "tokenHash", "browserSessions", "messages"]) {
+    assert(!archivedBytes.includes(privateValue));
+    assert(!JSON.stringify(after).includes(privateValue));
+  }
+  assert.equal((await f.request(visitor, "GET", undefined, ai.headers)).status, 404);
+  const newOwner = {id:"next",name:"Другой специалист"};
+  const changes = { owner:newOwner, actor:{id:"owner",name:"Admin"}, expectedVersion:after.version };
+  const updated = await f.assistant.editJournalConversation(ai.id, changes);
+  assert.equal(updated.assignedTo, newOwner.id);
+  assert.equal((await f.assistant.journalRecords())[0].version, updated.version);
+  await assert.rejects(f.assistant.editJournalConversation(ai.id, changes), {code:"inquiry_conflict"});
+  await assert.rejects(f.assistant.withJournalLock(() => null, {id:ai.id,expectedVersion:after.version}), {code:"inquiry_conflict"});
+});
+
+test("legacy journal gathers confirmed historical facts and ignores AI-only closures", async t => {
+  const f = await fixture(t);
+  const privateThread = await f.create(), human = await f.create(), untouched = await f.create();
+  await f.request("/api/assistant/conversations/" + privateThread.id + "/close", "POST", {}, privateThread.headers);
+  const file = path.join(f.assistant.dataDir,"conversations.json");
+  const state = JSON.parse(await fs.readFile(file,"utf8"));
+  const legacy = state.conversations.find(row => row.id === human.id);
+  legacy.status = "closed"; legacy.contact = { name:"Посетитель",email:"client@example.test",consentAt:"2026-11-09T04:02:00.000Z" };
+  legacy.messages.push(
+    {actor:"system",createdAt:"2026-11-09T04:02:00.000Z",text:"Сейчас живой оператор недоступен. Запрос на обратную связь сохранён; специалист рассмотрит его в рабочее время лаборатории."},
+    {actor:"system",createdAt:"2026-11-09T05:00:00.000Z",text:"К диалогу подключился специалист SAEL."},
+    {actor:"staff",createdAt:"2026-11-09T05:01:00.000Z",text:"Ответ",staffName:"Специалист"},
+    {actor:"system",createdAt:"2026-11-09T05:15:00.000Z",text:"Диалог завершён."}
+  );
+  const missing = state.conversations.find(row => row.id === untouched.id);
+  missing.handoffConsentAt = legacy.contact.consentAt; missing.contact = legacy.contact; missing.status = "closed";
+  await fs.writeFile(file,JSON.stringify(state));
+  const records = await f.assistant.journalRecords();
+  assert.equal(records.length,2);
+  const recovered = records.find(r=>r.id===human.id);
+  assert.equal(recovered.requestedAt,legacy.contact.consentAt);
+  assert.equal(recovered.firstResponseAt,"2026-11-09T05:01:00.000Z");
+  assert.equal(recovered.completedAt,"2026-11-09T05:15:00.000Z");
+  const unknown = records.find(r=>r.id===untouched.id);
+  assert.equal(unknown.assignedAt,null); assert.equal(unknown.firstResponseAt,null); assert.equal(unknown.completedAt,null);
+});
+
+test("backdated journal responses keep actual and recording times, and related quotations keep their own responses", async t => {
+  const reference = "SAEL-20261109-00001", earlier = "2026-11-09T02:00:00.000Z";
+  const f = await fixture(t,{quoteStore: {
+    detail: async () => ({receivedAt:earlier}),
+    discussionJournal: async () => ({fields:{person:"Client",email:"visit@example.test",phone:"",language:"ru"},
+      owner:{id:"operator",name:"Специалист"},assignedAt:earlier,status:"new",statusAt:earlier})
+  }});
+  const raw = await f.request("/api/assistant/quote-discussion","POST",{reference,receipt:"fixture-receipt",consent:true});
+  assert.equal(raw.status,200);
+  let [record] = await f.assistant.journalRecords();
+  assert.deepEqual(record.quotes,[reference]); assert.equal(record.assignedTo,"operator");
+  assert.equal(record.linkTimes[reference], new Date(f.options.now()).toISOString());
+  const patch = { reference, actor:{id:"a",name:"Администратор"}, expectedVersion:record.version, firstResponseChannel:"phone", respondedAt:"2026-11-09T03:00:00.000Z" };
+  await assert.rejects(f.assistant.editJournalConversation(record.id,{...patch,respondedAt:"2026-11-09T00:00:00.000Z"}), {code:"inquiry_update_invalid"});
+  await assert.rejects(f.assistant.editUnlinkedQuote(reference, () => assert.fail("linked quote must not be independently modified")), {code:"inquiry_conflict"});
+  await assert.rejects(f.assistant.editJournalConversation(record.id,patch,() => { throw new Error("abort"); }),/abort/);
+  assert.equal((await f.assistant.journalRecords())[0].version,record.version);
+  record = await f.assistant.editJournalConversation(record.id,patch);
+  const response = record.events.find(e=>e.type==="responded");
+  assert.equal(response.reference,reference); assert.equal(response.at,patch.respondedAt);
+  assert.equal(response.recordedAt,new Date(f.options.now()).toISOString()); assert.equal(response.actorName,"Администратор");
+  assert.equal(record.journalEdits[reference].firstResponseChannel,"phone");
+  f.advance(366 * 86400000);
+  assert((await f.assistant.journalRecords())[0].archived);
+  await assert.rejects(f.assistant.editUnlinkedQuote(reference,()=>assert.fail()),{code:"inquiry_conflict"});
 });
 
 test("an abandoned partial lock from a crashed process is recovered", async t => {
