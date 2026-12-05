@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light">
   <title>Управление сайтом — SAEL</title>
-  <link rel="stylesheet" href="/admin/admin.css?v=support-1">
-  <script defer src="/admin/admin.js?v=support-channel-2"></script>
+  <link rel="stylesheet" href="/admin/admin.css?v=staff-prices-1">
+  <script defer src="/admin/admin.js?v=staff-prices-1"></script>
 </head>
 <body>
   <a class="skip-link" href="#workspace">Перейти к содержимому</a>
@@ -25,6 +25,21 @@
   <dialog id="media-dialog" class="media-dialog"><div class="dialog-header"><div><p class="eyebrow">МЕДИАТЕКА</p><h2>Выберите файл</h2></div><button class="icon-button" type="button" data-close-dialog="media-dialog" aria-label="Закрыть медиатеку">×</button></div><div class="dialog-content"><div id="media-dialog-content"></div></div></dialog>
   <dialog id="account-dialog" class="account-dialog"><div class="dialog-header"><div><p class="eyebrow">БЕЗОПАСНОСТЬ</p><h2>Настройки доступа</h2></div><button class="icon-button" type="button" data-close-dialog="account-dialog" aria-label="Закрыть настройки">×</button></div><form id="password-form" class="dialog-content"><p class="muted">После смены пароля потребуется войти заново на всех устройствах.</p><label>Текущий пароль<input type="password" name="currentPassword" autocomplete="current-password" required></label><label>Новый пароль<input type="password" name="newPassword" autocomplete="new-password" minlength="12" required><small>Не менее 12 символов.</small></label><label>Повторите новый пароль<input type="password" name="repeatPassword" autocomplete="new-password" minlength="12" required></label><p id="password-message" class="form-message" role="status" hidden></p><div class="dialog-actions"><button type="submit" class="button primary">Изменить пароль</button><button id="logout-button" type="button" class="button danger-quiet">Выйти из панели</button></div></form><section id="totp-section" class="dialog-content security-panel"></section></dialog>
   <dialog id="conflict-dialog" class="account-dialog"><div class="dialog-header"><h2>На сервере есть более новая версия</h2><button class="icon-button" type="button" data-close-dialog="conflict-dialog" aria-label="Закрыть сообщение">×</button></div><div class="dialog-content"><p>Другой администратор уже сохранил изменения. Ваша работа остаётся в этом окне. Скачайте свою копию перед загрузкой актуальной версии.</p><div class="dialog-actions"><button type="button" class="button" data-action="export">Скачать мою копию</button><button type="button" class="button primary" data-action="reload-server">Загрузить версию с сервера</button></div></div></dialog>
+  <dialog id="support-create-dialog" class="account-dialog" aria-labelledby="support-create-title">
+    <div class="dialog-header">
+      <h2 id="support-create-title">Добавить специалиста поддержки</h2>
+      <button type="button" class="icon-button" data-close-dialog="support-create-dialog" aria-label="Закрыть">×</button>
+    </div>
+    <form id="support-create-form" class="dialog-content">
+      <label>Логин специалиста<input name="username" autocomplete="off" spellcheck="false" minlength="3" maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,79}" aria-describedby="support-login-hint" required></label>
+      <small id="support-login-hint" class="muted">От 3 до 80 латинских букв, цифр, точек, дефисов или подчёркиваний. Начните с буквы или цифры.</small>
+      <label class="staff-price-permission"><input name="canEditPrices" type="checkbox">Разрешить редактировать прайс-лист</label>
+      <p id="support-create-lead" class="muted" hidden>Руководитель поддержки может редактировать прайс-лист и управлять этим правом у специалистов.</p>
+      <p class="muted">Специалист получит ссылку на активацию и сам укажет ФИО, email и пароль.</p>
+      <p id="support-create-error" class="form-message error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button primary">Создать приглашение</button><button type="button" class="button" data-close-dialog="support-create-dialog">Отмена</button></div>
+    </form>
+  </dialog>
   <dialog id="support-invitation" class="account-dialog" aria-labelledby="support-invitation-title">
     <div class="dialog-header">
       <h2 id="support-invitation-title">Приглашение сотрудника</h2>

@@ -24,7 +24,7 @@ const { createAnswerer } = require("./assistant-ai");
 const { createPublicPages } = require("./public-pages");
 const templatesDir = path.join(ROOT,"templates");
 const handlePublicPage = createPublicPages(fs.existsSync(templatesDir) ? templatesDir : PUBLIC_ROOT, cms.readSnapshot);
-const assistant = createAssistant({root:ROOT,getContent:cms.readSnapshot,authorizeAdmin:cms.authorizeAdmin,answer:createAnswerer({root:ROOT}),aiConfigured:()=>!!process.env.OPENAI_API_KEY,notify:notifyAssistantHandoff});
+const assistant = createAssistant({root:ROOT,getContent:cms.readSnapshot,authorizeAdmin:cms.authorizeAdmin,filterLivePresence:cms.filterLivePresence,answer:createAnswerer({root:ROOT}),aiConfigured:()=>!!process.env.OPENAI_API_KEY,notify:notifyAssistantHandoff});
 const PORT = Number(process.env.PORT || 8020);
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 1024 * 1024;
@@ -59,6 +59,7 @@ const PUBLIC_FILES = new Map([
   ["/support/", [SUPPORT_DIR ? "support/index.html" : "support.html", "text/html; charset=utf-8"]],
   ["/support/support.css", [SUPPORT_DIR + "support.css", "text/css; charset=utf-8"]],
   ["/support/support.js", [SUPPORT_DIR + "support.js", "text/javascript; charset=utf-8"]],
+  ["/support/support-permissions.js", [SUPPORT_DIR + "support-permissions.js", "text/javascript; charset=utf-8"]],
   ["/support/support-notifications.js", [SUPPORT_DIR + "support-notifications.js", "text/javascript; charset=utf-8"]],
   ["/assets/sael-logo-full.png", ["assets/sael-logo-full.png", "image/png"]],
   ["/assets/sael-logo-mark.png", ["assets/sael-logo-mark.png", "image/png"]],

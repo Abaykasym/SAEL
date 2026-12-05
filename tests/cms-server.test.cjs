@@ -64,6 +64,172 @@ async function fixture(t) {
   return state;
 }
 
+test("support price editing respects delegated rights, publication, translations and concurrent CMS changes", async t => {
+  const f = await fixture(t), password = "Support-price-test-password1";
+  const endpoint = "/api/support/prices";
+  assert.equal((await f.request(endpoint)).status, 401);
+  f.loginResponse(await f.request("/api/admin/setup", "POST", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password }));
+  assert.equal((await f.request(endpoint)).status, 401);
+  const snapshot = (await f.request("/api/admin/content")).json;
+  const data = snapshot.content;
+  data.categories = translated({ prep: "Preparation" });
+  const methods = { ru: "Метод", kg: "Метод KG" };
+  data.priceTranslations = { details: { Procedure: methods } };
+  const legacy = { id: "price-001", category: "prep", code: "P1", title: translated("Preparation"), detail: "Procedure", amount: "По запросу", unit: "sample" };
+  data.priceEntries = [legacy];
+  const seeded = await f.request("/api/admin/content", "PUT", snapshot);
+  assert.equal(seeded.status, 200);
+  const issued = async username => {
+    const invitation = await f.request("/api/admin/support/invitations", "POST", { username });
+    const reply = await f.request("/api/support/activate", "POST", {
+      username, token: invitation.json.token, fullName: "Test Specialist", email: username + "@example.test", password
+    });
+    assert.equal(reply.status, 200);
+    return { id: reply.json.user.id, headers: { Cookie: reply.headers.get("set-cookie").split(";")[0], "X-CSRF-Token": reply.json.csrfToken } };
+  };
+  const agent = await issued("support2"), lead = await issued("manager1");
+  const request = (method, input) => f.request(endpoint, method, input, agent.headers);
+  const allow = canEditPrices => f.request("/api/support/price-permissions/" + agent.id, "PATCH", { canEditPrices }, lead.headers);
+  assert.equal((await request("GET")).status, 403);
+  assert.equal((await request("PUT", {})).status, 403);
+  assert.equal((await f.request(endpoint, "GET", undefined, lead.headers)).status, 200);
+  assert.equal((await allow(true)).status, 200);
+  const view = (await request("GET")).json, revision = view.revision;
+  assert.deepEqual(Object.keys(view).sort(), ["categories", "entries", "revision"]);
+  const first = view.entries[0];
+  assert.equal(first.status, "published");
+  assert.deepEqual(first.detailLocalized, { ...methods, en: "Procedure" });
+  assert.equal(first.amountLocalized.en, "On request");
+  assert.equal(first.id, legacy.id);
+  const update = (entry, rev = revision, id = legacy.id) => request("PUT", { revision: rev, id, entry });
+  assert.equal((await f.request(endpoint, "PUT", { revision, id: legacy.id, entry: { code: "ZZ" } }, { ...agent.headers, "X-CSRF-Token": "" })).status, 403);
+  assert.equal((await update({ category: "nonexistent" })).status, 400);
+  assert.equal((await update({ id: "new-id" })).status, 400);
+  assert.equal((await update({ amountLocalized: translated("") })).status, 400);
+  assert.equal((await update({ amountLocalized: { ...translated("USD 2"), es: "bad locale" } })).status, 400);
+  assert.equal((await request("PUT", { revision, id: legacy.id, entry: { code: "X" }, pages: [] })).status, 400);
+  assert.equal((await request("DELETE", { id: legacy.id, revision })).status, 405);
+  const changed = await update({ amountLocalized: translated("USD 2.25") });
+  assert.equal(changed.status, 200);
+  assert.equal((await update({ code: "Stale" })).status, 409);
+  const catalogue = async () => (await f.request("/api/cms/public")).json.content.priceEntries;
+  assert.deepEqual((await catalogue())[0], { ...legacy, status: "published", amount: "USD 2.25", amountLocalized: translated("USD 2.25") });
+  const created = await request("POST", { revision: changed.json.revision, entry: { category: "prep", title: translated("Sieve"), code: "S1" } });
+  assert.equal(created.status, 201);
+  const newId = created.json.savedId;
+  assert.notEqual(newId, legacy.id);
+  assert.equal((await catalogue()).length, 1);
+  assert.equal((await update({ status: "published" }, created.json.revision, newId)).status, 400);
+  const published = await update({ amountLocalized: translated("USD 4"), status: "published" }, created.json.revision, newId);
+  assert.equal(published.status, 200);
+  assert.equal((await catalogue()).length, 2);
+  const [a, b] = await Promise.all([update({ status: "draft" }, published.json.revision), update({ status: "draft" }, published.json.revision)]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+  assert.deepEqual((await catalogue()).map(row => row.id), [newId]);
+  const after = (await f.request("/api/admin/content")).json, currentRevision = after.revision;
+  const { priceEntries, ...rest } = after.content;
+  const { priceEntries: originalRows, ...before } = seeded.json.content;
+  assert.deepEqual(rest, before);
+  assert.equal(priceEntries[0].status, "draft");
+  assert.equal(originalRows.length, 1);
+  assert.equal((await allow(false)).status, 200);
+  assert.equal((await request("GET")).status, 403);
+  assert.equal((await update({ status: "draft" }, currentRevision, newId)).status, 403);
+  assert.equal((await f.request("/api/admin/content")).json.revision, currentRevision);
+});
+
+test("real support sessions govern public availability and managers can read earlier team conversations", async t => {
+  const f = await fixture(t), http = require("node:http"), { createAssistant } = require("../assistant-server");
+  let now = Date.now();
+  const assistant = createAssistant({
+    root: f.folder, getContent: f.cms.readSnapshot, authorizeAdmin: f.cms.authorizeAdmin,
+    filterLivePresence: f.cms.filterLivePresence, now: () => now, notify: async () => ({ sent: false })
+  });
+  const server = http.createServer(async (req, res) => {
+    const route = new URL(req.url, "http://localhost").pathname;
+    if (!await assistant.handle(req, res, route) && !await f.cms.handle(req, res, route)) {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  t.after(async () => {
+    assistant.close();
+    await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+  });
+  const origin = "http://127.0.0.1:" + server.address().port;
+  async function request(url, data, credentials = {}, expected = 200) {
+    const response = await fetch(origin + url, { method: data === undefined ? "GET" : "POST",
+      headers: { origin, "content-type": "application/json", ...credentials },
+      body: data === undefined ? undefined : JSON.stringify(data) });
+    const result = await response.json();
+    assert.equal(response.status, expected, url + " " + (result.error || ""));
+    return { result, headers: response.headers };
+  }
+  function session(response) {
+    return { cookie: response.headers.get("set-cookie").split(";")[0], "x-csrf-token": response.result.csrfToken };
+  }
+  const password = "Local-test-operator-password";
+  const owner = session(await request("/api/admin/setup", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password }));
+  async function invite(username) {
+    const { result } = await request("/api/admin/support/invitations", { username }, owner, 201);
+    return session(await request("/api/support/activate", { username, token: result.token, fullName: "Сотрудник " + username,
+      email: username + "@example.test", password }));
+  }
+  async function count(expected) {
+    const { result } = await request("/api/assistant/config");
+    assert.deepEqual([result.onlineCount, result.staffOnline], [expected, expected > 0]);
+  }
+  const inbox = "/api/support/assistant/conversations", presence = "/api/support/assistant/presence";
+  const first = await invite("support1"), second = await invite("support2");
+  await count(0);
+  await request(presence, { online: true }, {}, 401);
+  await request(presence, { online: true, client: "first" }, first);
+  await count(1);
+  await request(presence, { online: true, client: "second" }, second);
+  await count(2);
+  async function teamConversation(staff, text, close) {
+    const { result } = await request("/api/assistant/conversations", { intent: "specialist", name: "Клиент", consent: true, text }, {}, 201);
+    const url = inbox + "/" + result.id;
+    await request(url + "/claim", {}, staff);
+    await request(url + "/messages", { text: "Ответ " + text }, staff);
+    if (close) await request(url + "/close", {}, staff);
+    return result.id;
+  }
+  const open = await teamConversation(first, "Проба 1", false);
+  const closed = await teamConversation(second, "Проба 2", true);
+  const privateChat = (await request("/api/assistant/conversations", { locale: "ru", consent: true }, {}, 201)).result.id;
+  const manager = await invite("manager1");
+  const history = (await request(inbox, undefined, manager)).result.conversations;
+  assert.deepEqual(history.map(row => [row.id, row.status]).sort(), [[open, "active"], [closed, "closed"]].sort());
+  for (const [id, reply] of [[open, "Ответ Проба 1"], [closed, "Ответ Проба 2"]]) {
+    const { result } = await request(inbox + "/" + id, undefined, manager);
+    assert(result.conversation.messages.some(message => message.actor === "staff" && message.text === reply));
+  }
+  await request(inbox + "/" + privateChat, undefined, manager, 404);
+  // Two devices may present the same tab identifier. Logging one out leaves the other online.
+  const secondDevice = session(await request("/api/support/login", { username: "support1", password }));
+  await request(presence, { online: true, client: "first" }, secondDevice);
+  await count(2);
+  await request("/api/support/logout", {}, secondDevice);
+  await count(2);
+  await request("/api/support/logout", {}, first);
+  await count(1);
+  await request("/api/support/logout", {}, second);
+  await count(0);
+  await request(presence, { online: true }, second, 401);
+  await request(presence, { online: true }, manager);
+  await count(1);
+  now += 149000;
+  await count(1);
+  now += 1001;
+  await count(0);
+  await request(presence, { online: true }, manager);
+  await count(1);
+  const { result: { users } } = await request("/api/admin/users", undefined, owner);
+  await request("/api/admin/users/" + users.find(row => row.username === "manager1").id + "/trash", {}, owner);
+  await count(0);
+});
+
 test("content schema rejects executable HTML, dangerous protocols, prototype keys and duplicate slugs", () => {
   assert.doesNotThrow(() => validateContent(seed()));
   for (const html of ["<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "<img src=x onerror=alert(1)", '<a href="jav&#x61;script:alert(1)">bad</a>', '<a href="java&Tab;script:alert(1)">bad</a>', '<span style="background:url(x)">bad</span>']) {
@@ -233,6 +399,144 @@ test("a support invitation coexists with a disabled legacy CMS manager of the sa
   f.loginResponse(portal);
   assert.equal((await f.request("/api/support/faq")).status, 200);
   assert.equal((await f.request("/api/admin/content")).status, 401);
+});
+
+test("custom support invitations preserve account identity and individual price permissions", async t => {
+  const f = await fixture(t), password = "Support-price-test-password1";
+  f.loginResponse(await f.request("/api/admin/setup", "POST", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password }));
+  const issue = (username, extra = {}) => f.request("/api/admin/support/invitations", "POST", { username, ...extra });
+  const slots = async () => (await f.request("/api/admin/support/accounts")).json.accounts;
+  const employee = "specialist.labs";
+  const invite = await issue(employee, { createOnly: true, canEditPrices: true });
+  assert.equal(invite.status, 201);
+  const slot = (await slots()).find(row => row.username === employee);
+  assert.equal(slot.state, "pending");
+  assert.equal(slot.canEditPrices, true);
+  assert.equal((await issue(employee.toUpperCase(), { createOnly: true })).status, 409);
+  const activate = async (token, extra = {}) => f.request("/api/support/activate", "POST", {
+    username: employee.toUpperCase(), token, fullName: "Test Specialist", email: "specialist@example.test", password, ...extra
+  });
+  assert.equal((await activate(invite.json.token, { canEditPrices: true })).status, 400);
+  const activation = await activate(invite.json.token);
+  assert.equal(activation.status, 200);
+  assert.equal(activation.json.user.id, slot.id);
+  assert.equal(activation.json.user.canEditPrices, true);
+  const headers = { Cookie: activation.headers.get("set-cookie").split(";")[0], "X-CSRF-Token": activation.json.csrfToken };
+  const patch = data => f.request("/api/admin/users/" + slot.id, "PATCH", data);
+  assert.equal((await patch({ canEditPrices: "false" })).status, 400);
+  assert.equal((await patch({ canEditPrices: false })).json.user.canEditPrices, false);
+  assert.equal((await f.request("/api/support/session", "GET", undefined, headers)).json.user.canEditPrices, false);
+  assert.equal((await f.request("/api/admin/users/" + slot.id, "PATCH", { canEditPrices: true }, headers)).status, 401);
+  assert.equal((await f.request("/api/support/profile", "PATCH", { canEditPrices: true }, headers)).status, 400);
+  assert.equal((await f.request("/api/admin/users", "POST", { username: employee, password, role: "assistant_manager" })).status, 409);
+  assert.equal((await issue("second.specialist")).status, 201);
+  assert.equal((await slots()).find(row => row.username === "second.specialist").canEditPrices, false);
+  const owner = (await f.request("/api/admin/session")).json.user;
+  assert.equal((await f.request("/api/admin/users/" + owner.id, "PATCH", { canEditPrices: true })).status, 400);
+});
+
+test("account trash removes access immediately and restore never revives a session or invitation", async t => {
+  const f = await fixture(t), password = "Account-trash-test-password1";
+  f.loginResponse(await f.request("/api/admin/setup", "POST", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password }));
+  const owner = (await f.request("/api/admin/session")).json.user;
+  const list = async () => (await f.request("/api/admin/users")).json;
+  const action = (id, name) => f.request("/api/admin/users/" + id + "/" + name, "POST", {});
+  const issue = username => f.request("/api/admin/support/invitations", "POST", { username });
+  const activate = (username, token) => f.request("/api/support/activate", "POST", {
+    username, token, fullName: "Test Operator", email: "operator@example.test", password
+  });
+  const manager = (await f.request("/api/admin/users", "POST", { username: "Tilek", role: "assistant_manager", password })).json.user;
+  const login = await f.request("/api/admin/login", "POST", { username: "tilek", password });
+  const managerHeaders = { Cookie: login.headers.get("set-cookie").split(";")[0], "X-CSRF-Token": login.json.csrfToken };
+  assert.equal((await action(owner.id, "trash")).json.error, "own_account");
+  assert.equal((await f.request("/api/admin/users/" + manager.id + "/trash", "POST", {}, managerHeaders)).status, 403);
+  assert.equal((await action(manager.id, "trash")).status, 200);
+  assert.equal((await action(manager.id, "trash")).status, 200);
+  assert.equal((await f.request("/api/admin/session", "GET", undefined, managerHeaders)).json.authenticated, false);
+  assert.equal((await f.request("/api/admin/login", "POST", { username: "tilek", password })).status, 401);
+  assert.equal((await f.request("/api/admin/users", "POST", { username: "TILEK", role: "assistant_manager", password })).status, 409);
+  assert.equal((await issue("tilek")).status, 409);
+  const after = await list();
+  assert.deepEqual(after.users.map(user => user.id), [owner.id]);
+  assert.equal(after.trash[0].id, manager.id);
+  assert.ok(after.trash[0].trashedAt);
+  assert.equal((await action(manager.id, "restore")).json.user.id, manager.id);
+  assert.equal((await f.request("/api/admin/session", "GET", undefined, managerHeaders)).json.authenticated, false);
+  assert.equal((await f.request("/api/admin/login", "POST", { username: "tilek", password })).status, 200);
+  await f.request("/api/admin/users/" + manager.id, "PATCH", { disabled: true });
+  await action(manager.id, "trash");
+  assert.equal((await action(manager.id, "restore")).json.user.disabled, true);
+
+  const invite = (await issue("support2")).json;
+  const pending = (await list()).users.find(user => user.username === "support2");
+  assert.equal((await action(pending.id, "trash")).status, 200);
+  const hidden = (await f.request("/api/admin/support/accounts")).json.accounts;
+  assert(!hidden.some(row => row.username === "support2"));
+  assert.equal((await issue("support2")).status, 409);
+  assert.equal((await activate("support2", invite.token)).status, 400);
+  assert.equal((await action(pending.id, "restore")).status, 200);
+  assert.equal((await activate("support2", invite.token)).status, 400);
+  const slots = (await f.request("/api/admin/support/accounts")).json.accounts;
+  assert.equal(slots.find(row => row.id === pending.id).state, "expired");
+  const fresh = (await issue("support2")).json;
+  const staff = await activate("support2", fresh.token);
+  assert.equal(staff.status, 200);
+  const staffHeaders = { Cookie: staff.headers.get("set-cookie").split(";")[0] };
+  assert.equal((await action(pending.id, "trash")).status, 200);
+  assert.equal((await f.request("/api/support/faq", "GET", undefined, staffHeaders)).status, 401);
+  assert.equal((await action(pending.id, "restore")).status, 200);
+  assert.equal((await f.request("/api/support/faq", "GET", undefined, staffHeaders)).status, 401);
+  assert.equal((await f.request("/api/support/login", "POST", { username: "support2", password })).status, 200);
+});
+
+test("support leads have permanent price access and can grant only ordinary staff the price permission", async t => {
+  const f = await fixture(t), password = "Lead-team-test-password-891";
+  f.loginResponse(await f.request("/api/admin/setup", "POST", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password }));
+  const owner = (await f.request("/api/admin/session")).json.user;
+  const slots = async () => (await f.request("/api/admin/support/accounts")).json.accounts;
+  const invite = async username => (await f.request("/api/admin/support/invitations", "POST", { username, createOnly: true })).json;
+  const activate = async (username, token) => {
+    const response = await f.request("/api/support/activate", "POST", { username, token, fullName: "Test Employee", email: "employee@example.test", password });
+    assert.equal(response.status, 200);
+    return { user: response.json.user, headers: { Cookie: response.headers.get("set-cookie").split(";")[0], "X-CSRF-Token": response.json.csrfToken } };
+  };
+  const lead = await activate("Manager1", (await invite("manager1")).token);
+  const employee = await activate("new.analyst", (await invite("new.analyst")).token);
+  await invite("support1");
+  for (const username of ["manager1", "manager2", "manager3"]) {
+    const slot = (await slots()).find(row => row.username === username);
+    assert.equal(slot.canManageSupportPrices, true);
+    assert.equal(slot.canEditPrices, true);
+  }
+  assert.equal(lead.user.canEditPrices, true);
+  assert.equal(lead.user.canManageSupportPrices, true);
+  assert.equal(employee.user.canEditPrices, false);
+  assert.equal(employee.user.canManageSupportPrices, false);
+  const endpoint = "/api/support/price-permissions";
+  const list = () => f.request(endpoint, "GET", undefined, lead.headers);
+  const grant = (id, change, headers = lead.headers) => f.request(endpoint + "/" + id, "PATCH", change, headers);
+  assert.equal((await f.request(endpoint, "GET", undefined, employee.headers)).status, 403);
+  const accounts = (await list()).json.accounts;
+  assert.deepEqual(accounts.map(row => row.username).sort(), ["new.analyst", "support1"]);
+  assert.deepEqual(Object.keys(accounts[0]).sort(), ["id", "username", "fullName", "state", "canEditPrices"].sort());
+  assert.equal((await grant(employee.user.id, { canEditPrices: true, disabled: true })).status, 400);
+  assert.equal((await grant(employee.user.id, { canEditPrices: true }, employee.headers)).status, 403);
+  assert.equal((await grant(lead.user.id, { canEditPrices: false })).status, 404);
+  assert.equal((await grant(owner.id, { canEditPrices: true })).status, 404);
+  assert.equal((await f.request("/api/admin/users/" + lead.user.id, "PATCH", { canEditPrices: false })).status, 400);
+  const pending = accounts.find(row => row.username === "support1");
+  assert.equal((await grant(pending.id, { canEditPrices: true })).json.account.state, "pending");
+  assert.equal((await grant(employee.user.id, { canEditPrices: true })).json.account.canEditPrices, true);
+  assert.equal((await f.request("/api/support/session", "GET", undefined, employee.headers)).json.user.canEditPrices, true);
+  assert.equal((await grant(employee.user.id, { canEditPrices: false })).json.account.canEditPrices, false);
+  assert.equal((await f.request("/api/support/session", "GET", undefined, employee.headers)).json.user.canEditPrices, false);
+  await f.request("/api/admin/users/" + pending.id, "PATCH", { disabled: true });
+  await f.request("/api/admin/users/" + employee.user.id + "/trash", "POST", {});
+  assert.deepEqual((await list()).json.accounts, []);
+  assert.equal((await grant(pending.id, { canEditPrices: true })).status, 404);
+  assert.equal((await grant(employee.user.id, { canEditPrices: true })).status, 404);
+  await f.request("/api/admin/users/" + lead.user.id + "/trash", "POST", {});
+  assert.equal((await list()).status, 401);
 });
 
 test("support edits only the chosen FAQ, preserving service content, other languages and concurrent changes", async t => {

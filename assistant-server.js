@@ -121,7 +121,12 @@ function createAssistant(options) {
       return result;
     });
   }
-  async function presence() { const state = await read(presenceFile, []); if (!Array.isArray(state)) fail(503, "store_unavailable"); return state.filter(item => item.expiresAt > time()); }
+  async function presence() {
+    const state = await read(presenceFile, []);
+    if (!Array.isArray(state)) fail(503, "store_unavailable");
+    const active = state.filter(item => item.expiresAt > time());
+    return active.length && options.filterLivePresence ? options.filterLivePresence(active) : active;
+  }
   async function settings() {
     const snapshot = await options.getContent(), content = snapshot.content || snapshot, source = content.assistant || {};
     const config = {
@@ -289,7 +294,7 @@ function createAssistant(options) {
   }
   async function operator(req, write, supportPortal) {
     if (typeof options.authorizeAdmin !== "function") fail(401, "unauthorized");
-    const value = await options.authorizeAdmin(req, write), user = value?.user || value;
+    const value = await options.authorizeAdmin(req, write, true), user = value?.user || value;
     if (!user?.id) fail(401, "unauthorized");
     const allowed = supportPortal ? user.role === "support" : ["admin", "assistant_manager"].includes(user.role);
     if (!allowed) fail(403, "forbidden_role");
@@ -405,9 +410,10 @@ function createAssistant(options) {
             const client = input.client ?? "legacy";
             if (typeof client !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(client)) fail(400, "invalid_request");
             await serialized(async () => {
-              const list = (await presence()).filter(item => item.id !== user.id || (item.client || "legacy") !== client);
+              const list = (await presence()).filter(item => item.id !== user.id || (item.client || "legacy") !== client
+                || (item.presenceSession && item.presenceSession !== user.presenceSession));
               const ttl = user.role === "support" ? SUPPORT_PRESENCE_MS : PRESENCE_MS;
-              if (input.online) list.push({ id: user.id, client, online: true, expiresAt: time() + ttl });
+              if (input.online) list.push({ id: user.id, client, presenceSession: user.presenceSession, online: true, expiresAt: time() + ttl });
               await atomic(presenceFile, list);
             });
           } else if (req.method !== "GET") fail(405, "method_not_allowed");

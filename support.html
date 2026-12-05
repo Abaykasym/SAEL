@@ -7,8 +7,9 @@
   <meta name="referrer" content="no-referrer">
   <title>Поддержка клиентов · SAEL</title>
   <link rel="icon" href="/assets/sael-logo-mark.svg">
-  <link rel="stylesheet" href="/support/support.css">
-  <script defer src="/support/support.js"></script>
+  <link rel="stylesheet" href="/support/support.css?v=staff-prices-1">
+  <script defer src="/support/support-permissions.js?v=staff-prices-1"></script>
+  <script defer src="/support/support.js?v=staff-prices-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Перейти к содержанию</a>
@@ -45,7 +46,7 @@
       <h1>Кабинет поддержки</h1>
       <nav id="navigation" aria-label="Разделы кабинета">
         <button type="button" data-view="chats" aria-current="page">Переписка <span id="unread-count" hidden></span></button>
-        <button type="button" data-view="faq">Вопросы и ответы</button><button type="button" data-view="profile">Мой профиль</button>
+        <button type="button" data-view="faq">Вопросы и ответы</button><button type="button" id="prices-nav" data-view="prices" hidden>Прайс-лист</button><button type="button" data-view="profile">Мой профиль</button>
       </nav>
       <p id="feedback" role="status"></p>
       <section id="chats" aria-label="Переписка">
@@ -75,6 +76,39 @@
         <h2 id="faq-title">Вопросы и ответы</h2>
         <div class="filters"><label>Страница<select id="faq-group"></select></label><label>Язык<select id="faq-lang"><option value="ru">Русский</option><option value="kg">Кыргызча</option><option value="en">English</option></select></label></div>
         <form id="faq-form" method="post"><div id="pairs"></div><div class="actions"><button type="button" id="add-pair">Добавить вопрос</button><button type="submit" class="primary">Сохранить на сайте</button><button type="button" id="reload-faq">Загрузить с сервера</button></div></form>
+      </section>
+      <section id="prices" class="card content" aria-labelledby="prices-title" hidden>
+        <div class="list-head"><h2 id="prices-title">Прайс-лист</h2><button type="button" id="new-price">Добавить позицию</button></div>
+        <details id="team-price-access" hidden>
+          <summary>Доступ специалистов к прайсу</summary>
+          <p class="muted">Отметьте сотрудников, которым разрешено менять цены, добавлять и снимать позиции с публикации.</p>
+          <ul id="team-price-list" aria-label="Специалисты с настраиваемым доступом"></ul>
+          <button type="button" id="team-price-refresh" class="small">Обновить список</button>
+          <p id="team-price-status" role="status"></p>
+        </details>
+        <div class="price-desk">
+          <div class="price-picker">
+            <label>Поиск по прайсу<input type="search" id="price-search" placeholder="Название или код"></label>
+            <div id="price-list" aria-label="Позиции прайс-листа"></div>
+          </div>
+          <div>
+            <p id="price-empty" class="muted">Выберите позицию в списке или добавьте новую.</p>
+            <form id="price-form" method="post" hidden>
+              <h3 id="price-heading" tabindex="-1"></h3>
+              <div class="price-fields">
+                <label>Направление<select id="price-category" required></select></label>
+                <label>Код услуги<input id="price-code" maxlength="256"></label>
+                <label>Публикация<select id="price-status"><option value="draft">Черновик</option><option value="published">Опубликовано</option></select></label>
+              </div>
+              <label class="check"><input type="checkbox" id="shared-price">Одна стоимость для всех языков</label>
+              <label id="shared-price-label">Стоимость<input id="shared-price-amount" maxlength="10000" placeholder="USD 12.50"></label>
+              <div id="price-locales"></div>
+              <div class="actions"><button type="submit" class="primary">Сохранить позицию</button>
+                <button type="button" id="cancel-price">Отменить</button></div>
+            </form>
+            <button type="button" class="text-btn" id="reload-prices">Обновить прайс с сервера</button>
+          </div>
+        </div>
       </section>
       <section id="profile" class="card content" aria-labelledby="profile-title" hidden>
         <h2 id="profile-title">Мой профиль</h2><p id="username-label" class="muted"></p>

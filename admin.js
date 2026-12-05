@@ -13,7 +13,7 @@
     ["services","Услуги","⚗","МАТЕРИАЛЫ ЛАБОРАТОРИИ"],["priceEntries","Прайс-лист","≡"],["faqs","Частые вопросы","?"],["documents","Документы","▱"],["equipment","Оборудование","⌘"],["partners","Партнёры","◇"],
     ["media","Медиатека","▧","НАСТРОЙКИ"],["images","Изображения сайта","▣"],["aboutContent","О компании","◎"],["processSteps","Этапы анализа","↗"],["clientSteps","Шаги для клиентов","→"],["settings","Общие настройки","⚙"],["backups","История и восстановление","↶"],["users","Пользователи","♙"]
   ];
-  const userRoles = { admin:"Администратор", assistant_manager:"Менеджер ИИ-помощника" };
+  const userRoles = { admin:"Администратор", assistant_manager:"Менеджер ИИ-помощника", support:"Специалист поддержки" };
   const managerNav = [
     ["assistantKnowledge","База знаний и обучение","✦","ИИ-ПОМОЩНИК"],
     ["assistantInbox","Диалоги","◌"]
@@ -598,62 +598,152 @@
   }
   function exportContent() { const blob=new Blob([JSON.stringify({revision:state.revision,exportedAt:new Date().toISOString(),content:state.content},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="sael-content-"+new Date().toISOString().slice(0,10)+".json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("Копия контента скачана."); }
   async function openAccount() { $("#account-dialog").showModal();$("#password-form").reset();$("#password-message").hidden=true;state.totpSecret=null;state.totpUrl=null;await refreshTotp(); }
+  let usersLoadSequence = 0;
   async function loadUsers() {
     const workspace = $("#users-workspace");
     if (!workspace || !isAdmin()) return;
+    const sequence = ++usersLoadSequence;
     try {
-      const [{users}, {accounts}]=await Promise.all([api("/api/admin/users"), api("/api/admin/support/accounts")]);
-      if ($("#users-workspace")!==workspace || !isAdmin()) return;
-      state.users=users;
-      workspace.innerHTML=usersView(users.filter(user=>user.role!=="support")) + supportAccountsView(accounts);
+      const [{users, trash = []}, {accounts}] = await Promise.all([api("/api/admin/users"), api("/api/admin/support/accounts")]);
+      if (sequence !== usersLoadSequence || $("#users-workspace") !== workspace || !isAdmin()) return;
+      state.users = users;
+      state.trashedUsers = trash;
+      workspace.innerHTML = usersView(users.filter(user => user.role !== "support")) + supportAccountsView(accounts) + usersTrashView(trash);
     } catch(error) {
-      if ($("#users-workspace")===workspace) {
+      if (sequence === usersLoadSequence && $("#users-workspace") === workspace) {
         workspace.innerHTML='<p class="form-message error">'+esc(error.message)+'</p><button type="button" class="button" data-action="users-refresh">Повторить</button>';
       }
     }
   }
-  function usersView(users) {
-    const rows=users.map(user=>{
-      const self=user.id===state.user.id;
-      const role=userRoles[user.role]||user.role;
-      return '<li class="admin-user-row"><div class="admin-user-name"><strong>'+esc(user.username)+'</strong>'+(self?'<small>Ваша учётная запись</small>':'')+'</div><div class="admin-user-details"><span>'+esc(role)+'</span><span class="status-pill '+(user.disabled?"draft":"")+'">'+(user.disabled?"Доступ отключён":"Доступ открыт")+'</span></div><button type="button" class="button small" data-action="users-edit" data-id="'+esc(user.id)+'" aria-label="Изменить '+esc(user.username)+'">Изменить</button></li>';
-    }).join("");
-    return '<section class="panel"><div class="toolbar"><div><h2>Учётные записи</h2><p class="muted">Менеджер ИИ-помощника редактирует базу знаний и отвечает клиентам в диалогах.</p></div><button type="button" class="button primary" data-action="users-new">＋ Добавить пользователя</button></div><ul class="admin-users-list">'+rows+'</ul></section>';
+
+  function leadLogin(username) { return /^manager[123]$/i.test(username.trim()); }
+  function accountRoleLabel(user) {
+    if (user.canManageSupportPrices && user.role === "support") return "Руководитель поддержки";
+    return userRoles[user.role] || user.role;
   }
+
+  function trashUserButton(user) {
+    const role = accountRoleLabel(user);
+    return '<button type="button" class="button small danger-quiet" data-action="users-trash" data-id="'+esc(user.id)+'" aria-label="'+esc("В корзину — "+user.username+", "+role)+'">В корзину</button>';
+  }
+
+  function usersView(users) {
+    const activeAdmins = users.filter(user => user.role === "admin" && !user.disabled).length;
+    const rows = users.map(user => {
+      const self = user.id === state.user.id;
+      const lastAdmin = user.role === "admin" && !user.disabled && activeAdmins === 1;
+      const role = userRoles[user.role] || user.role;
+      const edit = '<button type="button" class="button small" data-action="users-edit" data-id="'+esc(user.id)+'" aria-label="Изменить '+esc(user.username)+'">Изменить</button>';
+      return '<li class="admin-user-row"><div class="admin-user-name"><strong>'+esc(user.username)+'</strong>'+(self?'<small>Ваша учётная запись</small>':'')+'</div><div class="admin-user-details"><span>'+esc(role)+'</span><span class="status-pill '+(user.disabled?"draft":"")+'">'+(user.disabled?"Доступ отключён":"Доступ открыт")+'</span></div><div class="user-row-actions">'+edit+(self || lastAdmin ? "" : trashUserButton(user))+'</div></li>';
+    });
+    return '<section class="panel"><div class="toolbar"><div><h2>Пользователи админки</h2><p class="muted">Менеджер ИИ-помощника редактирует базу знаний и отвечает клиентам в диалогах.</p></div><button type="button" class="button primary" data-action="users-new">＋ Добавить пользователя</button></div><ul class="admin-users-list">'+rows.join("")+'</ul></section>';
+  }
+
   function supportAccountsView(accounts) {
     const statuses = {
       available:"Готов к приглашению", pending:"Ожидает активации", expired:"Нужно новое приглашение",
       active:"Работает", disabled:"Доступ отключён", conflict:"Логин занят существующим пользователем"
     };
-    const rows = accounts.map(account=>{
+    const rows = accounts.map(account => {
       const login = esc(account.username);
       const actions = [];
+      let permission = account.canManageSupportPrices ? '<small>Руководитель поддержки · редактирует прайс и назначает права</small>' : "";
       if (["available","pending","expired"].includes(account.state)) {
-        const label = account.state==="pending" ? "Заменить приглашение" : "Выдать приглашение";
+        const label = account.state === "pending" ? "Заменить приглашение" : "Выдать приглашение";
         actions.push('<button type="button" class="button small" data-action="support-invite" data-username="'+login+'" data-state="'+esc(account.state)+'">'+label+'</button>');
       }
-      if (account.id && account.state!=="conflict") {
-        const disabled = account.state==="disabled";
+      if (account.id && account.state !== "conflict") {
+        const disabled = account.state === "disabled";
+        if (!account.canManageSupportPrices) permission = '<label class="staff-price-permission"><input type="checkbox" data-support-prices="'+esc(account.id)+'" aria-label="Редактирование прайса для '+login+'"'+(account.canEditPrices?' checked':'')+'>Редактировать прайс-лист</label>';
         actions.push('<button type="button" class="button small" data-action="support-access" data-id="'+esc(account.id)+'" data-disable="'+!disabled+'">'+(disabled?"Включить доступ":"Отключить доступ")+'</button>');
+        actions.push(trashUserButton({...account, role:"support"}));
       }
       const profile = [account.fullName, account.email].filter(Boolean).map(esc).join(" · ");
-      return '<li class="admin-user-row"><div class="admin-user-name"><strong>'+login+'</strong><small>'+profile+'</small></div><span>'+esc(statuses[account.state] || account.state)+'</span><div class="toolbar-right">'+actions.join(" ")+'</div></li>';
+      return '<li class="admin-user-row"><div class="admin-user-name"><strong>'+login+'</strong>'+(profile?'<small>'+profile+'</small>':'')+'</div><div class="support-user-details"><span>'+esc(statuses[account.state] || account.state)+'</span>'+permission+'</div><div class="user-row-actions">'+actions.join("")+'</div></li>';
     });
-    return '<section class="panel"><h2>Служба поддержки</h2><p>Сотрудники отвечают посетителям и редактируют вопросы и ответы. Вход в <a href="/support" target="_blank" rel="noopener">кабинет поддержки</a>.</p><ul class="admin-users-list">'+rows.join("")+'</ul></section>';
+    return '<section class="panel"><div class="toolbar"><div><h2>Служба поддержки</h2><p class="muted">В <a href="/support" target="_blank" rel="noopener">кабинете поддержки</a> сотрудники отвечают клиентам и редактируют вопросы и ответы. Разрешение на прайс-лист даёт право менять цены, добавлять позиции и снимать их с публикации.</p></div><button type="button" class="button primary" data-action="support-new">＋ Добавить специалиста</button></div><ul class="admin-users-list">'+rows.join("")+'</ul></section>';
+  }
+
+  function usersTrashView(users) {
+    const rows = users.map(user => {
+      const role = accountRoleLabel(user);
+      const date = new Date(user.trashedAt).toLocaleDateString("ru-RU");
+      return '<li class="admin-user-row"><div class="admin-user-name"><strong>'+esc(user.username)+'</strong><small>'+esc(role)+'</small></div><span class="muted">В корзине с '+esc(date)+'</span><div class="user-row-actions"><button type="button" class="button small" data-action="users-restore" data-id="'+esc(user.id)+'" aria-label="'+esc("Восстановить "+user.username+", "+role)+'">Восстановить</button></div></li>';
+    });
+    return '<section class="panel"><h2>Корзина пользователей</h2>'+(rows.length ? '<ul class="admin-users-list">'+rows.join("")+'</ul>' : '<p class="muted">Корзина пуста.</p>')+'</section>';
+  }
+
+  function showSupportInvitation(result) {
+    const link = new URL("/support",location.origin);
+    link.hash = new URLSearchParams({activate:result.token,username:result.username}).toString();
+    $("#support-invitation-note").textContent = "Вход для "+result.username+". Ссылка действует до "+new Date(result.expiresAt).toLocaleString("ru-RU")+".";
+    $("#support-invitation-link").value = link.href;
+    $("#support-invitation").showModal();
   }
 
   async function supportInvite(button) {
-    if (button.dataset.state==="pending" && !confirm("Заменить ранее выданную ссылку? Сотруднику понадобится новое приглашение.")) return;
-    button.disabled=true;
+    if (button.dataset.state === "pending" && !confirm("Заменить ранее выданную ссылку? Сотруднику понадобится новое приглашение.")) return;
+    button.disabled = true;
     try {
-      const result=await api("/api/admin/support/invitations",{method:"POST",body:{username:button.dataset.username}});
-      const link=new URL("/support",location.origin);
-      link.hash=new URLSearchParams({activate:result.token,username:result.username}).toString();
-      $("#support-invitation-note").textContent="Вход для "+result.username+". Ссылка действует до "+new Date(result.expiresAt).toLocaleString("ru-RU")+".";
-      $("#support-invitation-link").value=link.href;
-      $("#support-invitation").showModal();
+      const result = await api("/api/admin/support/invitations",{method:"POST",body:{username:button.dataset.username}});
+      showSupportInvitation(result);
       await loadUsers();
-    } finally { button.disabled=false; }
+    } finally { button.disabled = false; }
+  }
+
+  function updateSupportInviteRole(form) {
+    const isLead = leadLogin(form.elements.username.value);
+    const permission = form.elements.canEditPrices;
+    if (permission.disabled === isLead) return;
+    permission.checked = isLead;
+    permission.disabled = isLead;
+    $("#support-create-lead").hidden = !isLead;
+  }
+
+  async function createSupportUser(form) {
+    if (!isAdmin() || !form.reportValidity()) return;
+    const submit = form.querySelector('button[type="submit"]');
+    const message = $("#support-create-error");
+    message.hidden = true;
+    submit.disabled = true;
+    try {
+      const username = form.elements.username.value.trim();
+      const invitation = {username, createOnly:true};
+      if (!leadLogin(username)) invitation.canEditPrices = form.elements.canEditPrices.checked;
+      const result = await api("/api/admin/support/invitations", {method:"POST", body:invitation});
+      $("#support-create-dialog").close();
+      showSupportInvitation(result);
+      await loadUsers();
+    } catch(error) {
+      message.textContent = error.message;
+      message.hidden = false;
+    } finally { submit.disabled = false; }
+  }
+
+  async function savePricePermission(input) {
+    const allowed = input.checked;
+    input.disabled = true;
+    try {
+      await api("/api/admin/users/"+encodeURIComponent(input.dataset.supportPrices),{method:"PATCH",body:{canEditPrices:allowed}});
+      toast(allowed ? "Редактирование прайса разрешено." : "Право редактировать прайс отозвано.");
+    } catch(error) {
+      input.checked = !allowed;
+      toast(error.message, true);
+    } finally { input.disabled = false; }
+  }
+
+  async function changeUserTrash(button) {
+    const restore = button.dataset.action === "users-restore";
+    const user = (restore ? state.trashedUsers : state.users).find(entry => entry.id === button.dataset.id);
+    if (!user) return;
+    const role = accountRoleLabel(user);
+    if (!restore && !confirm("Переместить в корзину учётную запись «"+user.username+"» ("+role+")? Сеансы и приглашения этой учётной записи перестанут действовать.")) return;
+    button.disabled = true;
+    try {
+      await api("/api/admin/users/"+encodeURIComponent(user.id)+"/"+(restore?"restore":"trash"),{method:"POST",body:{}});
+      await loadUsers();
+      toast(restore ? "Учётная запись восстановлена." : "Учётная запись в корзине.");
+    } finally { button.disabled = false; }
   }
 
   async function supportAccess(button) {
@@ -915,6 +1005,15 @@
     if(action==="users-new")return openUserEditor();
     if(action==="users-edit")return openUserEditor(button.dataset.id);
     if(action==="users-refresh")return loadUsers();
+    if(action==="support-new" && isAdmin()){
+      const form = $("#support-create-form");
+      form.reset();
+      updateSupportInviteRole(form);
+      $("#support-create-error").hidden=true;
+      $("#support-create-dialog").showModal();
+      return;
+    }
+    if((action==="users-trash" || action==="users-restore") && isAdmin())return changeUserTrash(button);
     if(action==="support-invite" && isAdmin())return supportInvite(button);
     if(action==="support-access" && isAdmin())return supportAccess(button);
     if(action==="support-copy" && isAdmin()){
@@ -1021,6 +1120,7 @@
   });
   document.addEventListener("input",event=>{
     const input=event.target;
+    if(input.name === "username" && input.form?.id === "support-create-form") updateSupportInviteRole(input.form);
     const quoteForm=input.closest("[data-quote-editor]");
     if(quoteForm){quoteEdited(quoteForm);return;}
     if(Object.hasOwn(input.dataset,"sharedAmount")&&state.view==="priceEntries"){
@@ -1058,6 +1158,7 @@
   });
   document.addEventListener("change",event=>{
     const input=event.target;
+    if(input.hasAttribute("data-support-prices") && isAdmin()){savePricePermission(input);return;}
     if(input.id==="operator-online"){setOperatorAvailability(input.checked).catch(error=>toast(error.message,true));return;}
     if(input.id==="operator-status-filter"){state.inboxFilter=input.value;renderInboxList();return;}
     if(Object.hasOwn(input.dataset,"assistantDay")){
@@ -1074,6 +1175,7 @@
   document.addEventListener("submit",event=>{
     if(event.target.matches("[data-quote-editor]")){event.preventDefault();saveQuoteEditor(event.target).catch(error=>toast(error.message,true));return;}
     if(event.target.id==="operator-reply-form"){event.preventDefault();sendOperatorReply(event.target).catch(error=>toast(error.message,true));}
+    if(event.target.id==="support-create-form"){event.preventDefault();createSupportUser(event.target);return;}
     if(event.target.id==="user-form"){event.preventDefault();saveUser(event.target);}
   });
   $("#user-editor-dialog").addEventListener("close",()=>$("#user-form").reset());

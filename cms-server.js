@@ -11,6 +11,7 @@ const scrypt = promisify(crypto.scrypt);
 const gzip = promisify(require("node:zlib").gzip);
 const { defaultAssistant } = require("./assistant-config");
 const { siteImagePath } = require("./site-assets");
+const { handleSupportPrices } = require("./support-prices");
 
 const COOKIE = "sael_cms_session";
 const SUPPORT_COOKIE = "sael_support_session";
@@ -18,7 +19,8 @@ const MAX_BODY = 3 * 1024 * 1024;
 const MAX_MEDIA = 10 * 1024 * 1024;
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const ROLES = new Set(["admin", "assistant_manager", "support"]);
-const SUPPORT_LOGINS = ["manager1", "manager2", "manager3", "support", "support1", "support2"];
+const SUPPORT_LEADS = new Set(["manager1", "manager2", "manager3"]);
+const SUPPORT_LOGINS = [...SUPPORT_LEADS, "support", "support1", "support2"];
 const SUPPORT_INVITE_MS = 48 * 60 * 60 * 1000;
 const MAX_USERS = 100;
 const MAX_SESSIONS_PER_USER = 10;
@@ -79,7 +81,7 @@ function validateFaqPairs(pairs, label) {
   }
 }
 function accountRole(user) { return user.role === undefined ? "admin" : user.role; }
-function accountActive(user) { return !!user && !user.disabled && !user.pendingActivation && ROLES.has(accountRole(user)); }
+function accountActive(user) { return !!user && !user.trashedAt && !user.disabled && !user.pendingActivation && ROLES.has(accountRole(user)); }
 function requireAdmin(user) { if (accountRole(user) !== "admin") fail(403, "forbidden_role"); }
 function requireSupport(user) { if (accountRole(user) !== "support") fail(403, "forbidden_role"); }
 function normalizeUsername(value) {
@@ -102,17 +104,33 @@ function supportProfile(input) {
       || email.length > 254 || !/^[^@\s<>\x00-\x1f\x7f]+@[^@\s<>\x00-\x1f\x7f]+\.[^@\s<>\x00-\x1f\x7f]+$/.test(email)) fail(400, "profile_invalid");
   return { fullName, email };
 }
+function canManageSupportPrices(user) { return accountRole(user) === "support" && SUPPORT_LEADS.has(usernameKey(user.username)); }
+function canEditPrices(user) { return accountRole(user) === "support" && (canManageSupportPrices(user) || user.canEditPrices === true); }
+function supportState(user) {
+  if (user.trashedAt) return "trashed";
+  if (user.disabled) return "disabled";
+  if (!user.pendingActivation) return "active";
+  return user.invitation?.expiresAt > Date.now() ? "pending" : "expired";
+}
+function isPriceDelegate(user) {
+  return accountRole(user) === "support" && !canManageSupportPrices(user) && ["active", "pending"].includes(supportState(user));
+}
+function priceDelegateView(user) {
+  return { id: user.id, username: user.username, fullName: user.fullName || "", state: supportState(user), canEditPrices: canEditPrices(user) };
+}
 function supportSlot(users, username) {
   const [user] = portalAccounts(users, username, true);
   if (!user) {
-    const occupied = portalAccounts(users, username, false).some(legacy => !legacy.disabled || accountRole(legacy) !== "assistant_manager");
-    return { username, state: occupied ? "conflict" : "available" };
+    // Only the original fixed slots may coexist with a disabled legacy CMS manager.
+    const occupied = portalAccounts(users, username, false).some(legacy =>
+      !supportLogin(username) || legacy.trashedAt || !legacy.disabled || accountRole(legacy) !== "assistant_manager");
+    const lead = SUPPORT_LEADS.has(usernameKey(username));
+    return { username, state: occupied ? "conflict" : "available", canManageSupportPrices: lead, canEditPrices: lead };
   }
-  const expires = user.invitation?.expiresAt;
-  const state = user.disabled ? "disabled" : !user.pendingActivation ? "active"
-    : expires > Date.now() ? "pending" : "expired";
+  const state = supportState(user);
   return { username, state, id: user.id, fullName: user.fullName || "", email: user.email || "",
-    ...(state === "pending" ? { expiresAt: new Date(expires).toISOString() } : {}) };
+    canEditPrices: canEditPrices(user), canManageSupportPrices: canManageSupportPrices(user),
+    ...(state === "pending" ? { expiresAt: new Date(user.invitation.expiresAt).toISOString() } : {}) };
 }
 function faqServiceId(id) { return id === "home" ? "service:home" : id; }
 function supportFaqView({ revision, content }) {
@@ -129,7 +147,7 @@ function supportFaqView({ revision, content }) {
   return { revision, groups };
 }
 function requireUniqueCmsUsername(users, username, except) {
-  if (portalAccounts(users, username, false).some(user => user.id !== except)) fail(409, "username_taken");
+  if (users.some(user => user.id !== except && usernameKey(user.username) === usernameKey(username))) fail(409, "username_taken");
 }
 function safeUrl(value) {
   if (typeof value !== "string" || value.length > 4000 || /[\x00-\x20\\]/.test(value) || value.startsWith("//")) return false;
@@ -412,6 +430,20 @@ function createCms(options) {
     if (write) { origin(req); if (!equal(String(req.headers["x-csrf-token"] || ""), item.csrfToken)) fail(403, "csrf_invalid"); }
     return { item, user };
   }
+  async function filterLivePresence(entries) {
+    const state = await auth(), now = Date.now();
+    const active = new Set(state.users.filter(accountActive).map(user => user.id));
+    const sessions = new Map();
+    for (const item of state.sessions) {
+      if (!active.has(item.userId) || item.expiresAt <= now) continue;
+      if (!sessions.has(item.userId)) sessions.set(item.userId, new Set());
+      sessions.get(item.userId).add(hash(item.hash));
+    }
+    // Heartbeats written before session binding expire at their original short deadline.
+    return entries.filter(entry => entry.presenceSession
+      ? sessions.get(entry.id)?.has(entry.presenceSession)
+      : sessions.has(entry.id));
+  }
   function newSession(state, user) {
     const value = random(), item = { hash: hash(value), userId: user.id, csrfToken: random(), createdAt: Date.now(), expiresAt: Date.now() + SESSION_MS };
     const now = Date.now(), live = state.sessions.filter(s => s.expiresAt > now);
@@ -425,7 +457,9 @@ function createCms(options) {
     return {
       id: user.id, username: user.username, role: accountRole(user), disabled: !!user.disabled,
       totpEnabled: !!user.totpSecret, createdAt: user.createdAt || null,
-      ...(accountRole(user) === "support" ? { fullName: user.fullName || "", email: user.email || "" } : {})
+      ...(user.trashedAt ? { trashedAt: user.trashedAt } : {}),
+      ...(accountRole(user) === "support" ? { fullName: user.fullName || "", email: user.email || "",
+        canEditPrices: canEditPrices(user), canManageSupportPrices: canManageSupportPrices(user) } : {})
     };
   }
   function contentView(state, user) {
@@ -565,11 +599,11 @@ function createCms(options) {
         origin(req); rate(req);
         const input = await body(req);
         if (Object.keys(input).some(key => !["username", "token", "fullName", "email", "password"].includes(key))) fail(400, "user_invalid");
-        if (!supportLogin(input.username) || typeof input.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(input.token)) fail(400, "invite_invalid");
+        if (typeof input.username !== "string" || typeof input.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(input.token)) fail(400, "invite_invalid");
         const result = await mutate(async () => {
           const state = await auth();
           const [user] = portalAccounts(state.users, input.username, true);
-          if (!user || user.disabled || !user.pendingActivation ||
+          if (!user || user.trashedAt || user.disabled || !user.pendingActivation ||
               !(user.invitation?.expiresAt > Date.now()) || !equal(user.invitation.hash, hash(input.token))) fail(400, "invite_invalid");
           const profile = supportProfile(input);
           const encoded = await passwordHash(input.password);
@@ -617,25 +651,33 @@ function createCms(options) {
         if (req.method !== "GET") fail(405, "method_not_allowed");
         const state = await auth();
         requireAdmin(authenticatedUser(state, current.item.hash).user);
-        json(res, 200, { accounts: SUPPORT_LOGINS.map(name => supportSlot(state.users, name)) });
+        const names = new Set(SUPPORT_LOGINS);
+        for (const user of state.users) if (accountRole(user) === "support") names.add(usernameKey(user.username));
+        const accounts = Array.from(names, name => supportSlot(state.users, name)).filter(slot => slot.state !== "trashed");
+        json(res, 200, { accounts });
         return true;
       }
       if (pathname === "/api/admin/support/invitations") {
         if (req.method !== "POST") fail(405, "method_not_allowed");
         const input = await body(req), username = usernameKey(input.username);
-        if (!supportLogin(username) || Object.keys(input).some(key => key !== "username")) fail(400, "user_invalid");
+        if (!/^[a-z0-9][a-z0-9_.-]{2,79}$/.test(username)
+          || Object.keys(input).some(key => !["username", "canEditPrices", "createOnly"].includes(key))
+          || (input.canEditPrices !== undefined && typeof input.canEditPrices !== "boolean")
+          || (SUPPORT_LEADS.has(username) && input.canEditPrices === false)
+          || (input.createOnly !== undefined && typeof input.createOnly !== "boolean")) fail(400, "user_invalid");
         const result = await mutate(async () => {
           const state = await auth(), actor = authenticatedUser(state, current.item.hash).user;
           requireAdmin(actor);
           const slot = supportSlot(state.users, username);
-          if (!["available", "pending", "expired"].includes(slot.state)) fail(409, "support_account_unavailable");
+          if (!["available", "pending", "expired"].includes(slot.state) || (input.createOnly && slot.state !== "available")) fail(409, "support_account_unavailable");
           let record = slot.id && state.users.find(user => user.id === slot.id);
           if (!record) {
-            if (state.users.length >= MAX_USERS) fail(409, "user_limit");
+            if (state.users.filter(item => !item.trashedAt).length >= MAX_USERS) fail(409, "user_limit");
             record = { id: crypto.randomUUID(), username, role: "support", pendingActivation: true, createdAt: new Date().toISOString() };
             state.users.push(record);
           }
           const secret = random(), expiresAt = Date.now() + SUPPORT_INVITE_MS;
+          if (input.canEditPrices !== undefined && !canManageSupportPrices(record)) record.canEditPrices = input.canEditPrices;
           record.invitation = { hash: hash(secret), expiresAt };
           await atomic(files.auth, state);
           await audit(actor.username, "support_invited", { userId: record.id });
@@ -659,6 +701,37 @@ function createCms(options) {
         });
         json(res, 200, { user: result });
         return true;
+      }
+      if (pathname === "/api/support/price-permissions") {
+        if (req.method !== "GET") fail(405, "method_not_allowed");
+        const state = await auth(), { user } = authenticatedUser(state, current.item.hash);
+        if (!canManageSupportPrices(user)) fail(403, "forbidden_role");
+        json(res, 200, { accounts: state.users.filter(isPriceDelegate).map(priceDelegateView) });
+        return true;
+      }
+      const delegatePath = pathname.match(/^\/api\/support\/price-permissions\/([0-9a-f-]{36})$/);
+      if (delegatePath) {
+        if (req.method !== "PATCH") fail(405, "method_not_allowed");
+        if (!canManageSupportPrices(current.user)) fail(403, "forbidden_role");
+        const input = await body(req);
+        if (Object.keys(input).length !== 1 || typeof input.canEditPrices !== "boolean") fail(400, "user_invalid");
+        const account = await mutate(async () => {
+          const state = await auth(), { user: actor } = authenticatedUser(state, current.item.hash);
+          if (!canManageSupportPrices(actor)) fail(403, "forbidden_role");
+          const target = state.users.find(item => item.id === delegatePath[1] && isPriceDelegate(item));
+          if (!target) fail(404, "user_not_found");
+          if (canEditPrices(target) !== input.canEditPrices) {
+            target.canEditPrices = input.canEditPrices;
+            await atomic(files.auth, state);
+            await audit(actor.username, "support_price_permission_updated", { userId: target.id, canEditPrices: target.canEditPrices });
+          }
+          return priceDelegateView(target);
+        });
+        json(res, 200, { account });
+        return true;
+      }
+      if (pathname === "/api/support/prices") {
+        return await handleSupportPrices(req, res, current, { requireSupport, canEditPrices, authenticatedUser, auth, content, read, files, mutate, validateContent, backup, atomic, audit, json, body, fail });
       }
       if (pathname === "/api/support/faq") {
         if (req.method === "GET") { json(res, 200, supportFaqView(await content())); return true; }
@@ -698,7 +771,7 @@ function createCms(options) {
         if (req.method === "GET") {
           const state = await auth();
           requireAdmin(authenticatedUser(state, current.item.hash).user);
-          json(res, 200, { users: state.users.map(userView) });
+          json(res, 200, { users: state.users.filter(user => !user.trashedAt).map(userView), trash: state.users.filter(user => user.trashedAt).map(userView) });
           return true;
         }
         if (req.method !== "POST") fail(405, "method_not_allowed");
@@ -710,7 +783,7 @@ function createCms(options) {
         const user = await mutate(async () => {
           const state = await auth(), actor = authenticatedUser(state, current.item.hash).user;
           requireAdmin(actor);
-          if (state.users.length >= MAX_USERS) fail(409, "user_limit");
+          if (state.users.filter(item => !item.trashedAt).length >= MAX_USERS) fail(409, "user_limit");
           requireUniqueCmsUsername(state.users, username);
           const record = { id: crypto.randomUUID(), username, passwordHash: encoded, role: input.role, createdAt: new Date().toISOString() };
           state.users.push(record);
@@ -721,11 +794,41 @@ function createCms(options) {
         json(res, 201, { user });
         return true;
       }
+      const lifecycle = pathname.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/(trash|restore)$/);
+      if (lifecycle) {
+        if (req.method !== "POST") fail(405, "method_not_allowed");
+        const restore = lifecycle[2] === "restore";
+        const user = await mutate(async () => {
+          const state = await auth(), actor = authenticatedUser(state, current.item.hash).user;
+          requireAdmin(actor);
+          const record = state.users.find(item => item.id === lifecycle[1]);
+          if (!record) fail(404, "user_not_found");
+          if (restore !== !!record.trashedAt) return userView(record);
+          if (restore) {
+            if (state.users.filter(item => !item.trashedAt).length >= MAX_USERS) fail(409, "user_limit");
+            delete record.trashedAt;
+          } else {
+            if (record.id === actor.id) fail(409, "own_account");
+            if (accountActive(record) && accountRole(record) === "admin"
+              && !state.users.some(item => item.id !== record.id && accountActive(item) && accountRole(item) === "admin")) fail(409, "last_admin");
+            record.trashedAt = new Date().toISOString();
+            delete record.totpPending;
+            delete record.invitation;
+          }
+          state.sessions = state.sessions.filter(item => item.userId !== record.id);
+          await atomic(files.auth, state);
+          await audit(actor.username, restore ? "user_restored" : "user_trashed", { userId: record.id, role: accountRole(record) });
+          return userView(record);
+        });
+        json(res, 200, { user });
+        return true;
+      }
       const userPath = pathname.match(/^\/api\/admin\/users\/([0-9a-f-]{36})$/);
       if (userPath) {
         if (req.method !== "PATCH") fail(405, "method_not_allowed");
         const input = await body(req), keys = Object.keys(input);
-        if (!keys.length || keys.some(key => !["username", "role", "disabled", "password"].includes(key))
+        if (!keys.length || keys.some(key => !["username", "role", "disabled", "password", "canEditPrices"].includes(key))
+          || (input.canEditPrices !== undefined && typeof input.canEditPrices !== "boolean")
           || (input.role !== undefined && !ROLES.has(input.role))
           || (input.disabled !== undefined && typeof input.disabled !== "boolean")) fail(400, "user_invalid");
         const username = input.username === undefined ? undefined : normalizeUsername(input.username);
@@ -734,8 +837,9 @@ function createCms(options) {
           const state = await auth(), actor = authenticatedUser(state, current.item.hash).user;
           requireAdmin(actor);
           const record = state.users.find(item => item.id === userPath[1]);
-          if (!record) fail(404, "user_not_found");
-          if (accountRole(record) === "support" && keys.some(key => key !== "disabled")) fail(409, "support_reserved");
+          if (!record || record.trashedAt) fail(404, "user_not_found");
+          if (input.canEditPrices !== undefined && (accountRole(record) !== "support" || (canManageSupportPrices(record) && !input.canEditPrices))) fail(400, "user_invalid");
+          if (accountRole(record) === "support" && keys.some(key => !["disabled", "canEditPrices"].includes(key))) fail(409, "support_reserved");
           if (input.role === "support" || (username && usernameKey(username) !== usernameKey(record.username) && supportLogin(username))) fail(409, "support_reserved");
           const nextRole = input.role ?? accountRole(record), nextDisabled = input.disabled ?? !!record.disabled;
           const accessChanged = nextRole !== accountRole(record) || nextDisabled !== !!record.disabled;
@@ -743,21 +847,23 @@ function createCms(options) {
           if (accountActive(record) && accountRole(record) === "admin" && (nextRole !== "admin" || nextDisabled)
             && !state.users.some(item => item.id !== record.id && accountActive(item) && accountRole(item) === "admin")) fail(409, "last_admin");
           if (isSelf && (accessChanged || encoded)) fail(409, "own_account");
-          if (username !== undefined) requireUniqueCmsUsername(state.users, username, record.id);
+          if (username !== undefined && usernameKey(username) !== usernameKey(record.username)) requireUniqueCmsUsername(state.users, username, record.id);
           const nameChanged = username !== undefined && username !== record.username;
-          if (nameChanged || accessChanged || encoded) {
+          const pricePermissionChanged = input.canEditPrices !== undefined && input.canEditPrices !== canEditPrices(record);
+          if (nameChanged || accessChanged || encoded || pricePermissionChanged) {
             const actorName = actor.username;
             if (nameChanged) record.username = username;
             if (input.role !== undefined) record.role = nextRole;
             if (input.disabled !== undefined) record.disabled = nextDisabled;
+            if (pricePermissionChanged) record.canEditPrices = input.canEditPrices;
             if (nextDisabled && record.pendingActivation) delete record.invitation;
             if (encoded) {
               record.passwordHash = encoded;
               delete record.totpPending;
             }
-            state.sessions = state.sessions.filter(item => item.userId !== record.id || (isSelf && item.hash === current.item.hash));
+            if (nameChanged || accessChanged || encoded) state.sessions = state.sessions.filter(item => item.userId !== record.id || (isSelf && item.hash === current.item.hash));
             await atomic(files.auth, state);
-            await audit(actorName, "user_updated", { userId: record.id, renamed: nameChanged, role: nextRole, disabled: nextDisabled, passwordReset: !!encoded });
+            await audit(actorName, "user_updated", { userId: record.id, renamed: nameChanged, role: nextRole, disabled: nextDisabled, passwordReset: !!encoded, ...(pricePermissionChanged ? { canEditPrices: record.canEditPrices } : {}) });
           }
           return userView(record);
         });
@@ -899,7 +1005,13 @@ function createCms(options) {
   }
   return {
     handle, dataDir, ready, getContent: content, readSnapshot, validateContent, readJsonBody: body,
-    authorizeAdmin:async(req,write)=>userView((await session(req,!!write)).user),
+    filterLivePresence,
+    authorizeAdmin: async (req, write, forPresence = false) => {
+      const { item, user } = await session(req, !!write);
+      const view = userView(user);
+      if (forPresence) view.presenceSession = hash(item.hash);
+      return view;
+    },
     ...(options.allowHostPasswordReset === true ? { resetAdminPasswordFromHost } : {})
   };
 }

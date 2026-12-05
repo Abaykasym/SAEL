@@ -65,6 +65,31 @@ test("draft vs final hostname, published-only sitemap, old links and unavailable
   const xml=(await app.get("/sitemap.xml")).body;
   assert.ok(xml.includes("/ru/pages/task/"));assert.doesNotMatch(xml,/\/multi-element\/|\/en\/pages\/task\//);
 });
+test("public pages and localized 404s load the specialist chat across all languages", async () => {
+  const app = fixture();
+  const content = structuredClone(seed);
+  content.pages.push({
+    id: "support-info", kind: "custom", slug: "support-info", status: "published",
+    title: { ru: "Поддержка", kg: "Колдоо", en: "Support" },
+    description: { ru: "Связь", kg: "Байланыш", en: "Contact" }, blocks: []
+  });
+  app.replace({ content });
+  for (const lang of routes.languages) {
+    for (const [slug, status] of [["", 200], ["about/", 200], ["services/sample-preparation/", 200],
+      ["pages/support-info/", 200], ["pages/missing/", 404]]) {
+      const route = "/" + lang + "/" + slug;
+      const response = await app.get(route);
+      assert.equal(response.status, status, route);
+      const base = response.body.match(/<base href="([^"]+)"/)?.[1] || route;
+      const script = response.body.match(/<script[^>]+src="([^"]*assistant-client\.js\?[^"]+)"/)?.[1];
+      const style = response.body.match(/<link[^>]+href="([^"]*assistant\.css\?[^"]+)"/)?.[1];
+      for (const [asset, pathname] of [[script, "/assistant-client.js"], [style, "/assistant.css"]]) {
+        assert.ok(asset, route + " " + pathname);
+        assert.equal(new URL(asset, new URL(base, "https://sael.test")).pathname, pathname, route);
+      }
+    }
+  }
+});
 test("a cached published page remains readable during a storage outage; edits invalidate previous snapshots",async () => {
   const app=fixture(),url="/ru/services/precious-metals/";
   const first=await app.get(url);

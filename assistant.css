@@ -53,11 +53,11 @@
   line-height: 1.35;
 }
 .sael-assistant-quick::before { content: ""; width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #dfe1e3; }
-.sael-assistant .sael-assistant-quick.is-online { background: var(--sael-chat-red); }
-.sael-assistant-quick.is-online::before { background: #c3efca; }
+.sael-assistant .sael-assistant-quick.is-online { background: #17603e; }
+.sael-assistant-quick.is-online::before { background: #d0f9df; }
 .sael-assistant-quick-status { display: none; }
 .sael-assistant-quick:hover .sael-assistant-quick-status,
-.sael-assistant-quick:focus-visible .sael-assistant-quick-status {
+.sael-assistant-quick:focus .sael-assistant-quick-status {
   position: absolute;
   display: block;
   right: calc(100% + 7px);
@@ -81,16 +81,17 @@
   color: #fff;
   text-decoration: none;
 }
-.button.sael-contact-chat.is-online, .sael-assistant .sael-assistant-human.is-online { background: #b80000; }
+.button.sael-contact-chat.is-online, .sael-assistant .sael-assistant-human.is-online { background: #17603e; }
 .button.sael-contact-chat:hover, .sael-assistant .sael-assistant-quick:hover,
 .sael-assistant .sael-assistant-human[title]:hover { background: #434a50; color: #fff; }
 .button.sael-contact-chat.is-online:hover, .sael-assistant .sael-assistant-quick.is-online:hover,
-.sael-assistant .sael-assistant-human.is-online:hover { background: #970000; }
+.sael-assistant .sael-assistant-human.is-online:hover { background: #10482e; }
+.sael-assistant-human[title]:focus-visible::after { content: " · " attr(title); }
 @media (hover: none), (pointer: coarse) {
   .sael-assistant .sael-assistant-quick, .button.sael-contact-chat { min-height: 44px; }
   .sael-assistant .sael-assistant-quick-status,
   .sael-assistant-quick:hover .sael-assistant-quick-status,
-  .sael-assistant-quick:focus-visible .sael-assistant-quick-status {
+  .sael-assistant-quick:focus .sael-assistant-quick-status {
     position: static;
     display: inline;
     padding: 0 0 0 6px;

@@ -19,6 +19,23 @@
   border-top: 1px solid var(--line);
 }
 .admin-user-name { overflow-wrap: anywhere; }
+.user-row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 6px; flex-wrap: wrap; }
+.support-user-details { display: grid; gap: 6px; }
+.staff-price-permission, #support-create-form .staff-price-permission {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600;
+}
+.staff-price-permission input[type="checkbox"] {
+  flex: 0 0 auto; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--red);
+}
+@media (min-width: 581px) and (max-width: 1050px) {
+  .admin-user-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .admin-user-row .user-row-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 580px) {
+  .admin-user-row .user-row-actions, .admin-user-row .support-user-details { grid-column: 1 / -1; justify-content: flex-start; }
+  .user-row-actions button { min-height: 40px; }
+  #support-create-form input[name="username"] { font-size: 16px; }
+}
 .quote-inbox-heading, .quote-inbox-pages {
   display: flex;
   justify-content: space-between;

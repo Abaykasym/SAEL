@@ -50,6 +50,9 @@
       body: body === undefined ? undefined : JSON.stringify(body) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (response.status === 403 && data.error === "forbidden_role" && path === "/api/support/prices" && current.user) {
+        current.user.canEditPrices = false; clearPrices(); showView("chats"); feedback("Нет права редактировать прайс.", true);
+      }
       if (response.status === 401 && current.user && !path.endsWith("/login")) resetSession("Сессия завершена. Войдите снова.");
       throw new Error(errors[data.error] || data.message || (response.status === 403 ? "Недостаточно прав для этого действия." : "Не удалось выполнить действие. Повторите попытку."));
     }
@@ -69,6 +72,8 @@
     current.faqRequest++;
     current.request++;
     Object.assign(current, { user: null, csrf: "", online: false, presenceBusy: false, refreshing: false, refreshAgain: false, rows: [], seen: null, thread: null, detail: null, detailSignature: "", faq: null, dirty: false, faqSaving: false, sending: false, group: "home", lang: "ru" });
+    clearPrices();
+    window.saelSupportPermissions?.setUser(null, api);
     current.drafts.clear();
     current.unread.clear();
     document.title = title;
@@ -119,10 +124,13 @@
     }
     heartbeatTimer = setInterval(() => {
       if (current.online && !current.presenceBusy) changePresence(true, true);
+      if (!document.hidden) refreshPricePermission();
     }, 25000);
   }
   function fillProfile() {
     const user = current.user;
+    $("prices-nav").hidden = user.canEditPrices !== true;
+    window.saelSupportPermissions?.setUser(current.user, api);
     $("display-name").textContent = user.fullName || user.username;
     $("profile-form").elements.fullName.value = user.fullName || "";
     $("profile-form").elements.email.value = user.email || "";
@@ -144,7 +152,7 @@
     };
   }
   $("logout").onclick = async () => {
-    if (!canDiscard()) return;
+    if (!canDiscard() || !discardPrice()) return;
     const button = $("logout");
     button.disabled = true;
     try {
@@ -166,18 +174,19 @@
   };
   function showView(view) {
     current.view = view;
-    for (const name of ["chats", "faq", "profile"]) $(name).hidden = name !== view;
+    for (const name of ["chats", "faq", "prices", "profile"]) $(name).hidden = name !== view;
     for (const button of $("navigation").querySelectorAll("button")) {
       if (button.dataset.view === view) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
     feedback("");
     if (view === "faq" && !current.faq) loadFaq();
+    if (view === "prices" && !priceDirty) loadPrices();
     if (view === "chats") refresh();
   }
   $("navigation").onclick = event => {
     const view = event.target.closest("button")?.dataset.view;
-    if (view && view !== current.view) showView(view);
+    if (view && view !== current.view && (view !== "prices" || current.user?.canEditPrices)) showView(view);
   };
   function showPresence(data) {
     $("online").checked = current.online;
@@ -211,7 +220,7 @@
     if (current.user && current.online) api(chatApi + "presence", { method: "POST", body: { online: false, client }, keepalive: true }).catch(() => {});
   });
   window.addEventListener("pageshow", event => { if (event.persisted && current.online) changePresence(true, true); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && current.user) refresh(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && current.user) { refresh(); refreshPricePermission(); } });
 
   function notificationKey() { return "saelSupportNotify:" + current.user.id; }
   let workerPromise;
@@ -439,6 +448,182 @@
   $("close-thread").onclick = () => threadAction("close");
   $("reply-form").onsubmit = event => { event.preventDefault(); threadAction("messages"); };
 
+  let priceData = null, selectedPriceId = null, priceDirty = false, priceSaving = false, priceRequest = 0;
+  let priceLoading = false, permissionCheck = null;
+  const priceLanguages = { ru: "Русский", kg: "Кыргызча", en: "English" };
+  for (const [lang, label] of Object.entries(priceLanguages)) {
+    const group = el("fieldset", null, "price-translation");
+    group.append(el("legend", label));
+    for (const [key, caption] of [["title", "Название услуги"], ["amount", "Стоимость"], ["detail", "Метод / параметры"]]) {
+      const field = el("label", caption), input = el(key === "detail" ? "textarea" : "input");
+      input.id = "price-" + key + "-" + lang;
+      input.maxLength = 10000; input.lang = lang === "kg" ? "ky" : lang;
+      if (key === "detail") input.rows = 2;
+      field.append(input); group.append(field);
+    }
+    $("price-locales").append(group);
+  }
+  function clearPrices() {
+    priceRequest++;
+    priceData = null; selectedPriceId = null; priceDirty = false; priceSaving = false; priceLoading = false;
+    priceControlsBusy(false);
+    $("prices-nav").hidden = true;
+    $("price-search").value = "";
+    $("price-form").reset();
+    $("price-form").hidden = true;
+    $("price-empty").hidden = false;
+    $("price-list").replaceChildren();
+    $("price-category").replaceChildren();
+    $("price-heading").textContent = "";
+  }
+  async function refreshPricePermission() {
+    const generation = current.generation;
+    if (!current.user || permissionCheck === generation) return;
+    permissionCheck = generation;
+    try {
+      const data = await api("/api/support/session");
+      if (generation !== current.generation || !current.user) return;
+      if (!data.authenticated) { resetSession("Сессия завершена. Войдите снова."); return; }
+      current.user.canEditPrices = data.user.canEditPrices === true;
+      current.user.canManageSupportPrices = data.user.canManageSupportPrices === true;
+      window.saelSupportPermissions?.setUser(current.user, api);
+      if (!current.user.canEditPrices && !$("prices-nav").hidden) {
+        clearPrices();
+        if (current.view === "prices") { showView("chats"); feedback("Администратор отозвал право редактировать прайс.", true); }
+      }
+      $("prices-nav").hidden = !current.user.canEditPrices;
+    } catch { /* Keep the current view while disconnected. */ }
+    finally { if (permissionCheck === generation) permissionCheck = null; }
+  }
+  window.addEventListener("focus", refreshPricePermission);
+  function priceControlsBusy(busy) {
+    $("price-form").querySelectorAll("input,select,textarea,button").forEach(field => { field.disabled = busy; });
+    $("new-price").disabled = $("reload-prices").disabled = busy;
+    priceFormControls();
+    renderPriceList();
+  }
+  async function loadPrices() {
+    if (!current.user?.canEditPrices || priceSaving || priceLoading) return;
+    const serial = ++priceRequest, generation = current.generation;
+    priceLoading = true; priceControlsBusy(true);
+    try {
+      const data = await api("/api/support/prices");
+      if (serial !== priceRequest || generation !== current.generation) return;
+      const id = selectedPriceId;
+      priceData = data;
+      openPrice(data.entries.find(row => row.id === id) || null);
+    } catch (err) { if (serial === priceRequest) feedback(readable(err), true); }
+    finally { if (serial === priceRequest) { priceLoading = false; priceControlsBusy(false); } }
+  }
+  function renderPriceList() {
+    const search = $("price-search").value.trim().toLocaleLowerCase();
+    const rows = (priceData?.entries || []).filter(row => !search || [row.code, ...Object.values(row.title)]
+      .some(text => String(text || "").toLocaleLowerCase().includes(search)));
+    const fragment = document.createDocumentFragment();
+    for (const row of rows) {
+      const button = el("button", null, "thread-row"); button.type = "button"; button.dataset.priceId = row.id;
+      button.disabled = priceSaving || priceLoading;
+      if (row.id === selectedPriceId) button.setAttribute("aria-current", "true");
+      button.append(el("strong", row.title.ru || row.title.en || row.code || "Позиция без названия"),
+        el("small", [row.code, row.amountLocalized.ru, row.status === "draft" ? "Черновик" : "Опубликовано"].filter(Boolean).join(" · ")));
+      fragment.append(button);
+    }
+    if (!rows.length) fragment.append(el("p", "Позиции не найдены.", "empty"));
+    $("price-list").replaceChildren(fragment);
+  }
+  function priceFormControls() {
+    const shared = $("shared-price").checked, published = $("price-status").value === "published";
+    $("shared-price-label").hidden = !shared;
+    $("shared-price-amount").required = published && shared;
+    $("shared-price-amount").disabled = !shared || priceSaving || priceLoading;
+    for (const lang of Object.keys(priceLanguages)) {
+      const amount = $("price-amount-" + lang);
+      amount.parentElement.hidden = shared; amount.disabled = shared || priceSaving || priceLoading;
+      amount.required = published && !shared;
+      $("price-title-" + lang).required = published;
+    }
+  }
+  function openPrice(row, isNew = false) {
+    selectedPriceId = row?.id || null;
+    priceDirty = false;
+    $("price-form").hidden = !row && !isNew;
+    $("price-empty").hidden = !$("price-form").hidden;
+    renderPriceList();
+    if ($("price-form").hidden) return;
+    const categories = priceData.categories.ru || {};
+    $("price-category").replaceChildren(...Object.entries(categories).map(([id, label]) => new Option(label, id)));
+    if (row?.category && !Object.hasOwn(categories, row.category)) $("price-category").add(new Option(row.category, row.category));
+    $("price-category").value = row?.category || Object.keys(categories)[0] || "";
+    $("price-code").value = row?.code || "";
+    $("price-status").value = row?.status || "draft";
+    $("price-heading").textContent = isNew ? "Новая позиция" : row.title.ru || row.code || "Позиция прайса";
+    for (const lang of Object.keys(priceLanguages)) {
+      $("price-title-" + lang).value = row?.title[lang] || "";
+      $("price-detail-" + lang).value = row?.detailLocalized[lang] || "";
+      $("price-amount-" + lang).value = row?.amountLocalized[lang] || "";
+    }
+    $("shared-price").checked = !row || Object.values(row.amountLocalized).every(value => value === row.amountLocalized.ru);
+    $("shared-price-amount").value = row?.amountLocalized.ru || "";
+    priceFormControls();
+  }
+  function discardPrice() { return !priceDirty || confirm("Отменить несохранённые изменения позиции прайса?"); }
+  function priceInput() {
+    const value = key => $(key).value.trim();
+    const langFields = key => Object.fromEntries(Object.keys(priceLanguages).map(lang => [lang,
+      key === "amount" && $("shared-price").checked ? value("shared-price-amount") : value("price-" + key + "-" + lang)]));
+    return { title: langFields("title"), detailLocalized: langFields("detail"), amountLocalized: langFields("amount"),
+      category: value("price-category"), code: value("price-code"), status: value("price-status") };
+  }
+  $("price-list").onclick = event => {
+    const id = event.target.closest("button")?.dataset.priceId;
+    if (!id || priceSaving || !discardPrice()) return;
+    openPrice(priceData.entries.find(row => row.id === id)); $("price-heading").focus();
+  };
+  $("new-price").onclick = () => {
+    if (!priceData || priceSaving || !discardPrice()) return;
+    openPrice(null, true); $("price-title-ru").focus();
+  };
+  $("price-search").oninput = renderPriceList;
+  $("price-form").oninput = () => { priceDirty = true; priceFormControls(); };
+  $("price-status").onchange = () => { priceDirty = true; priceFormControls(); };
+  $("shared-price").onchange = () => {
+    if ($("shared-price").checked) $("shared-price-amount").value = $("price-amount-ru").value;
+    else for (const lang of Object.keys(priceLanguages)) $("price-amount-" + lang).value = $("shared-price-amount").value;
+    priceDirty = true; priceFormControls();
+  };
+  $("cancel-price").onclick = () => {
+    if (!priceSaving && discardPrice()) openPrice(priceData.entries.find(row => row.id === selectedPriceId) || null);
+  };
+  $("reload-prices").onclick = () => { if (discardPrice()) loadPrices(); };
+  $("price-form").onsubmit = async event => {
+    event.preventDefault();
+    if (!priceData || priceSaving || !current.user?.canEditPrices) return;
+    const input = { revision: priceData.revision, entry: priceInput() };
+    const original = priceData.entries.find(row => row.id === selectedPriceId);
+    if (original) {
+      input.id = original.id;
+      for (const key of Object.keys(input.entry)) {
+        if (JSON.stringify(input.entry[key]) === JSON.stringify(original[key])) delete input.entry[key];
+      }
+      if (!Object.keys(input.entry).length) { priceDirty = false; feedback("Изменений нет."); return; }
+    }
+    const serial = ++priceRequest, generation = current.generation;
+    priceSaving = true;
+    priceControlsBusy(true);
+    try {
+      const data = await api("/api/support/prices", { method: original ? "PUT" : "POST", body: input });
+      if (generation !== current.generation || serial !== priceRequest) return;
+      priceData = data;
+      openPrice(data.entries.find(row => row.id === data.savedId));
+      feedback("Позиция прайса сохранена.");
+    } catch (err) { if (generation === current.generation && serial === priceRequest) feedback(readable(err), true); }
+    finally {
+      if (generation === current.generation && serial === priceRequest) {
+        priceSaving = false; priceControlsBusy(false);
+      }
+    }
+  };
+
   function canDiscard() { return !current.dirty || confirm("Отменить несохранённые изменения вопросов и ответов?"); }
   function enableFaq(enabled) {
     $("faq-group").disabled = $("faq-lang").disabled = !enabled;
@@ -501,7 +686,7 @@
     } catch (err) { if (generation === current.generation) feedback(readable(err), true); }
     finally { if (generation === current.generation) { current.faqSaving = false; enableFaq(true); } }
   };
-  window.addEventListener("beforeunload", event => { if (current.dirty) { event.preventDefault(); event.returnValue = ""; } });
+  window.addEventListener("beforeunload", event => { if (current.dirty || priceDirty) { event.preventDefault(); event.returnValue = ""; } });
   async function bootstrap() {
     try {
       const data = await api("/api/support/session");

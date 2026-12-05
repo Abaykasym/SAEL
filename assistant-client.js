@@ -4,6 +4,8 @@
   if (window.saelAssistantMounted || !["http:", "https:"].includes(location.protocol)) return;
   window.saelAssistantMounted = true;
   const STORAGE_KEY = "sael-assistant-session-v1", MAX_TEXT = 1500;
+  const PRESENCE_REFRESH_MS = 15000;
+  const INTERACTION_REFRESH_MS = 5000;
   const DEFAULT_PORTRAIT = "/assets/sael-professor-kg.webp";
   const copy = {
     ru: {
@@ -34,7 +36,7 @@
     en: { quick: "Chat with a specialist", contactInvalid: "Check your name, email and phone number.", availableCount: "Specialists online", off: "Offline", unknown: "Checking availability", initial: "Your question for the specialist", additional: "Add to your question", consentDirect: "I agree to SAEL staff processing my question and contact details to reply.", chat: "Chat with the laboratory" }
   };
   const state = {
-    config: null, configRequest: null, lastConfig: 0, open: false, panelRequest: 0, openingDirect: false,
+    config: null, configRequest: null, lastConfig: 0, lastConfigAttempt: 0, open: false, panelRequest: 0, openingDirect: false,
     id: "", token: "", conversation: null, generation: 0, messageSignature: "",
     busy: false, creating: false, creation: null, restoring: false, poll: null, pollBusy: false,
     errorKey: "", errorText: "", consent: false, endOpen: false, ending: false,
@@ -89,6 +91,7 @@
   }
   function refreshConfig() {
     if (!state.configRequest) {
+      state.lastConfigAttempt = Date.now();
       state.configRequest = request("/api/assistant/config").then(result => {
         state.config = result.settings ? { ...result.settings, ...result } : result;
         state.lastConfig = Date.now();
@@ -100,7 +103,7 @@
     }
     return state.configRequest;
   }
-  function presenceKnown() { return state.lastConfig > 0 && Date.now() - state.lastConfig < 90000; }
+  function presenceKnown() { return state.lastConfig > 0 && Date.now() - state.lastConfig < 2 * PRESENCE_REFRESH_MS; }
   function staffAvailable() { return presenceKnown() && !!state.config?.staffOnline; }
   function needsEmailForm() {
     const thread = state.conversation;
@@ -122,10 +125,10 @@
       state.poll = null;
       if (state.busy || state.handoffBusy || state.ending || state.pollBusy || document.hidden) { schedulePoll(); return; }
       state.pollBusy = true;
-      try { if (Date.now() - state.lastConfig >= 30000) await refreshConfig(); if (liveConversation) await refreshConversation(); render(); }
+      try { if (Date.now() - state.lastConfig >= PRESENCE_REFRESH_MS) await refreshConfig(); if (liveConversation) await refreshConversation(); render(); }
       catch { /* Keep the conversation and draft available during a temporary polling failure. */ }
       finally { state.pollBusy = false; schedulePoll(); }
-    }, liveConversation ? 5000 : 30000);
+    }, liveConversation ? 5000 : PRESENCE_REFRESH_MS);
   }
   function statusText() {
     const status = state.conversation?.status;
@@ -248,6 +251,7 @@
     refs.compose.setAttribute("aria-busy", String(state.busy)); refs.counter.textContent = refs.input.value.length + " / " + MAX_TEXT; refs.note.textContent = t("note");
     refs.human.textContent = t(state.conversation?.status === "callback" && !online ? "mailFollowUp" : "human"); refs.human.hidden = state.openingDirect || state.handoffOpen || !specialistEnabled || closed || ["active", "waiting"].includes(state.conversation?.status) && !state.conversation?.callbackSuggested && !(state.conversation?.status === "active" && state.conversation.staffConnected === false); refs.human.disabled = state.busy || state.creating || state.handoffBusy || state.restoring;
     refs.human.title = availability;
+    refs.human.setAttribute("aria-label", refs.human.textContent + " · " + availability);
     refs.human.classList.toggle("is-online", online);
     refs.end.textContent = t("end"); refs.end.hidden = !hasConversation || closed; refs.end.disabled = state.busy || state.handoffBusy || state.ending;
     refs.newChat.textContent = t("newChat"); refs.newChat.hidden = !closed;
@@ -376,7 +380,7 @@
     const opening = ++state.panelRequest;
     state.openingDirect = wantsStaff;
     state.open = true; state.errorKey = ""; render();
-    const configRefresh = (wantsStaff || Date.now() - state.lastConfig >= 5000) ? refreshConfig().catch(() => {}) : Promise.resolve();
+    const configRefresh = (wantsStaff || Date.now() - state.lastConfig >= INTERACTION_REFRESH_MS) ? refreshConfig().catch(() => {}) : Promise.resolve();
     if (state.id && state.token && (!state.conversation || wantsStaff)) {
       state.restoring = true; render();
       try { await refreshConversation(); } catch { state.errorKey = "error"; }
@@ -458,13 +462,32 @@
       event.preventDefault(); state.opener = entry; openPanel(true);
     });
     window.addEventListener("hashchange", function () { if (location.hash === "#specialist" && state.config?.specialistEnabled) openPanel(true); });
-    document.addEventListener("visibilitychange", function () { if (document.hidden) stopPolling(); else { refreshConfig().then(() => state.open ? refreshConversation() : null).then(render).catch(function () {}).finally(schedulePoll); } });
+    function resumePolling() {
+      if (!presenceKnown()) render();
+      refreshConfig().then(() => state.open ? refreshConversation() : null).then(render).catch(() => {}).finally(schedulePoll);
+    }
+    function checkLauncher(event) {
+      if (Date.now() - state.lastConfigAttempt < INTERACTION_REFRESH_MS || document.hidden) return;
+      if (event.target.closest?.(".sael-assistant-quick, .sael-assistant-human[title], [data-specialist-chat], a[href='#specialist']")) {
+        refreshConfig().then(render).catch(() => {});
+      }
+    }
+    document.addEventListener("focusin", checkLauncher);
+    document.addEventListener("pointerover", checkLauncher);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) stopPolling(); else resumePolling(); });
+    window.addEventListener("pageshow", event => { if (event.persisted && !document.hidden) resumePolling(); });
     new MutationObserver(function (changes) { if (changes.some(change => change.attributeName === "lang")) { state.messageSignature = ""; render(); } }).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
     render();
   }
   async function initialize() {
     try { await refreshConfig(); if (!state.config?.enabled && !state.config?.specialistEnabled) return; sessionRead(); build(); if (location.hash === "#specialist" && state.config.specialistEnabled) openPanel(true); else schedulePoll(); }
-    catch { /* A site without this feature's API keeps its normal interface. */ }
+    catch (error) {
+      if (error.status === 404 || error.status === 403) return;
+      setTimeout(() => {
+        if (document.hidden) document.addEventListener("visibilitychange", initialize, { once: true });
+        else initialize();
+      }, PRESENCE_REFRESH_MS);
+    }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initialize, { once: true }); else initialize();
 })();
