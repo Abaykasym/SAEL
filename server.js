@@ -17,6 +17,8 @@ const { QuoteError, quoteParameters, createQuoteStore, formatQuantity } = requir
 const cms = createCms({root:ROOT,publicRoot:PUBLIC_ROOT,seed:JSON.parse(fs.readFileSync(path.join(ROOT,"cms-seed.json"),"utf8"))});
 const quoteStore = createQuoteStore(cms.dataDir);
 const { createAssistant } = require("./assistant-server");
+const { defaultAssistant } = require("./assistant-config");
+const { sendSupportMail } = require("./support-mail");
 const { createAnswerer } = require("./assistant-ai");
 const { createPublicPages } = require("./public-pages");
 const templatesDir = path.join(ROOT,"templates");
@@ -358,16 +360,22 @@ async function deliverRequest(reference, fields, upload, recipients) {
 }
 
 async function notifyAssistantHandoff({conversation,contact,content}) {
-  let mail;
-  try { mail=mailConfiguration(); } catch { return {sent:false}; }
-  const recipient=content.assistant?.handoffEmail||mail.to;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(recipient)) return {sent:false};
-  const transporter=nodemailer.createTransport({host:mail.host,port:mail.port,secure:mail.secure,requireTLS:!mail.secure,auth:mail.auth,connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000});
+  const recipient = content.assistant?.handoffEmail ?? defaultAssistant().handoffEmail;
+  if (typeof recipient !== "string" || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]{2,}$/.test(recipient)) return {sent:false};
   const origin=process.env.PUBLIC_ORIGIN||process.env.CMS_PUBLIC_ORIGIN||"";
   const transcript=(conversation.messages||[]).slice(-30).map(message=>`${message.actor||message.role}: ${message.text}`).join("\n\n");
   try {
-    await transporter.sendMail({from:mail.from,to:recipient,...(contact.email?{replyTo:{name:contact.name,address:contact.email}}:{}),subject:"Обращение из помощника SAEL — "+String(contact.name||"Посетитель").replace(/[\r\n]/g," ").slice(0,80),text:["Посетитель попросил связаться с сотрудником SAEL и согласился передать контакты и диалог.",`Имя: ${contact.name}`,`Email: ${contact.email||"—"}`,`Телефон: ${contact.phone||"—"}`,`Статус: ${conversation.status}`,origin?`Кабинет службы поддержки: ${origin}/support\nПанель администратора: ${origin}/admin/`:"Кабинет службы поддержки сайта: /support. Админка: /admin/ → Диалоги.","",transcript].join("\n")});
-    return {sent:true};
+    const subject = conversation.status === "callback" ? "Сообщение в службу поддержки SAEL" : "Запрос на чат со специалистом SAEL";
+    const sent = await sendSupportMail({
+      to: recipient,
+      ...(contact.email ? {replyTo: {name: contact.name, address: contact.email}} : {}),
+      subject: subject + " — " + contact.name.slice(0,80),
+      text: ["Посетитель попросил связаться с сотрудником SAEL и согласился передать контакты и диалог.",
+        `Имя: ${contact.name}`, `Email: ${contact.email || "—"}`, `Телефон: ${contact.phone || "—"}`,
+        `Статус: ${conversation.status}`, origin ? `Кабинет службы поддержки: ${origin}/support` : "Кабинет службы поддержки сайта: /support",
+        "", transcript].join("\n")
+    }, mailConfiguration);
+    return {sent};
   } catch { console.error("assistant_handoff_notification_failed"); return {sent:false}; }
 }
 

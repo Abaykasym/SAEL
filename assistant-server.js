@@ -139,7 +139,7 @@ function createAssistant(options) {
   async function availability(config, staffId) {
     const list = await presence(), isWorkingHours = workingHours(config.hours, new Date(time())), mine = staffId ? list.find(item => item.id === staffId && item.online) : null;
     const onlineIds = [...new Set(list.filter(item => item.online).map(item => item.id))];
-    const onlineCount = isWorkingHours && config.specialistEnabled ? onlineIds.length : 0;
+    const onlineCount = config.specialistEnabled ? onlineIds.length : 0;
     const result = { isWorkingHours, onlineCount, staffOnline: onlineCount > 0, online: !!mine, available: onlineCount > 0 && !!mine, expiresAt: mine?.expiresAt || null };
     Object.defineProperty(result, "onlineIds", { value: onlineIds });
     return result;
@@ -175,7 +175,7 @@ function createAssistant(options) {
     const conversation = state.conversations.find(item => item.id === id); if (!conversation || !equal(conversation.tokenHash, hash(token))) fail(404, "not_found"); return conversation;
   }
   function find(state, id) { const conversation = state.conversations.find(item => item.id === id); if (!conversation) fail(404, "not_found"); return conversation; }
-  function sharedMessage(message) { const { staffId, ...publicMessage } = message; return publicMessage; }
+  function sharedMessage(message) { const { staffId, requestHash, mailAccepted, ...publicMessage } = message; return publicMessage; }
   function view(conversation, available, admin = false, summary = false) {
     const connected = conversation.status === "active" && available.onlineIds.includes(conversation.assignedTo);
     const result = { id: conversation.id, locale: conversation.locale, status: conversation.status, createdAt: conversation.createdAt, updatedAt: conversation.updatedAt,  contact: conversation.contact || null, requestedAt: conversation.requestedAt || null, staffAvailable: available.staffOnline, staffConnected: connected, isWorkingHours: available.isWorkingHours, callbackSuggested: conversation.status === "callback" || (conversation.status === "active" && !connected) || (conversation.status === "waiting" && (!available.staffOnline || time() - Date.parse(conversation.requestedAt) >= WAIT_MS)), needsHuman: !!conversation.needsHuman, mode: conversation.mode || "knowledge" };
@@ -195,24 +195,55 @@ function createAssistant(options) {
   }
   function handoffContact(input, available) {
     if (input.consent !== true) fail(400, "consent_required");
+    if (input.contactMode !== undefined && !["chat", "email"].includes(input.contactMode)) fail(400, "invalid_request");
+    if (typeof input.name !== "string" || input.name.length > 120 ||
+        (input.email !== undefined && (typeof input.email !== "string" || input.email.length > 254)) ||
+        (input.phone !== undefined && (typeof input.phone !== "string" || input.phone.length > 80))) fail(400, "contact_invalid");
     const name = plain(input.name, 120).replace(/[\r\n\t]/g, " "), email = plain(input.email, 254), phone = plain(input.phone, 80).replace(/[\r\n\t]/g, " ");
-    if (!name || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) || (phone && phone.replace(/\D/g, "").length < 5)) fail(400, "contact_invalid");
-    if (!available.staffOnline && !email && !phone) fail(400, "contact_required");
+    if (!name || (email && !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]{2,}$/.test(email)) || (phone && phone.replace(/\D/g, "").length < 5)) fail(400, "contact_invalid");
+    if (input.contactMode === "email" || (input.contactMode === "chat" && !available.staffOnline)) {
+      if (!email) fail(400, "contact_required");
+    } else if (!available.staffOnline && !email && !phone) fail(400, "contact_required");
     return { name, email, phone, consentAt: stamp() };
   }
-  function referToStaff(conversation, contact, available) {
+  function emailRequest(input, contact, lang) {
+    if (input.contactMode !== "email") return null;
+    if (typeof input.text !== "string" || !plain(input.text, 1500) || input.text.length > 1500) fail(400, "text_required");
+    if (input.clientRequestId !== undefined && (typeof input.clientRequestId !== "string" || !/^[A-Za-z0-9_-]{32,100}$/.test(input.clientRequestId))) fail(400, "invalid_request");
+    // A browser-generated random key lets a retried submission recover its original receipt.
+    // Only the hash is persisted. Knowing the contact details alone never grants access.
+    const nonce = input.clientRequestId || crypto.randomBytes(32).toString("base64url");
+    const token = crypto.createHash("sha256").update(JSON.stringify([nonce, lang, contact.name, contact.email, contact.phone, input.text])).digest("base64url");
+    return { token, requestHash: hash(token) };
+  }
+  function referToStaff(conversation, contact, available, email) {
     conversation.contact = contact;
     conversation.handoffConsentAt = contact.consentAt;
     conversation.requestedAt ||= contact.consentAt;
     delete conversation.aiPending;
-    if (conversation.status !== "active") {
-      const status = available.staffOnline ? "waiting" : "callback";
-      if (conversation.status !== status) append(conversation, "system", TEXT[conversation.locale][status]);
+    if (email) {
+      delete conversation.assignedTo;
+      delete conversation.assignedName;
+    }
+    if (email || conversation.status !== "active") {
+      const status = !email && available.staffOnline ? "waiting" : "callback";
+      if (conversation.status !== status) {
+        const emailSaved = {
+          ru: "Обращение сохранено в службе поддержки SAEL. Специалист сможет ответить вам по электронной почте.",
+          kg: "Кайрылууңуз SAEL колдоо кызматына сакталды. Адис сизге электрондук почта аркылуу жооп бере алат.",
+          en: "Your message has been saved for SAEL support. A specialist can reply by email."
+        };
+        append(conversation, "system", email ? emailSaved[conversation.locale] : TEXT[conversation.locale][status]);
+      }
       conversation.status = status;
     }
     conversation.updatedAt = stamp();
-    const shouldNotify = !conversation.notificationAttemptedAt;
-    conversation.notificationAttemptedAt ||= stamp();
+    const shouldNotify = !!email || !conversation.notificationAttemptedAt;
+    if (shouldNotify) {
+      conversation.notificationAttemptedAt = stamp();
+      conversation.notificationSent = false;
+      conversation.noticeId = email?.requestHash || crypto.randomUUID();
+    }
     return shouldNotify;
   }
   async function sendHandoffNotice(conversation, available, content) {
@@ -224,7 +255,11 @@ function createAssistant(options) {
       if (result?.sent !== true) return false;
       await withStore(state => {
         const current = state.conversations.find(item => item.id === conversation.id);
-        if (current) current.notificationSent = true;
+        if (current) {
+          const message = current.messages.find(item => item.requestHash === conversation.noticeId);
+          if (message) message.mailAccepted = true;
+          if (current.noticeId === conversation.noticeId) current.notificationSent = true;
+        }
       });
       return true;
     }).catch(() => { console.error("assistant_notification_failed"); return false; });
@@ -289,16 +324,25 @@ function createAssistant(options) {
         if (!(direct ? config.specialistEnabled : config.enabled)) fail(503, "assistant_disabled");
         const contact = direct ? handoffContact(input, available) : null;
         if (direct && (typeof input.text !== "string" || !input.text.trim() || input.text.length > 1500)) fail(400, "text_required");
-        const token = crypto.randomBytes(32).toString("base64url"), id = crypto.randomUUID(), lang = locale(input.locale);
+        const lang = locale(input.locale), email = direct ? emailRequest(input, contact, lang) : null;
+        const token = email?.token || crypto.randomBytes(32).toString("base64url"), id = crypto.randomUUID();
         const conversation = { id, tokenHash: hash(token), locale: lang, status: "ai", createdAt: stamp(), updatedAt: stamp(), consentAt: stamp(), messages: [], mode: "knowledge" };
         if (direct) {
-          append(conversation, "user", input.text);
-          referToStaff(conversation, contact, available);
+          append(conversation, "user", input.text, email ? { requestHash: email.requestHash } : {});
+          referToStaff(conversation, contact, available, email);
         } else append(conversation, "assistant", config.welcome[lang] || TEXT[lang].welcome);
-        await withStore(state => { if (state.conversations.length >= limit) fail(503, "capacity_reached"); state.conversations.push(conversation); });
-        await audit("conversation_created", id);
-        if (direct) await sendHandoffNotice(conversation, available, content);
-        json(res, 201, { id, token, conversation: view(conversation, available) }); return true;
+        const saved = await withStore(state => {
+          const existing = email && state.conversations.find(item => item.tokenHash === email.requestHash);
+          if (existing) return existing;
+          if (state.conversations.length >= limit) fail(503, "capacity_reached");
+          state.conversations.push(conversation);
+          return conversation;
+        });
+        const created = saved.id === id;
+        if (created) await audit("conversation_created", id);
+        const notificationSent = direct && (created ? await sendHandoffNotice(saved, available, content) :
+          !!saved.messages.find(item => item.requestHash === email.requestHash)?.mailAccepted);
+        json(res, created ? 201 : 200, { id: saved.id, token, conversation: view(saved, available), ...(direct ? { notificationSent } : {}) }); return true;
       }
       const publicMatch = pathname.match(new RegExp(`^/api/assistant/conversations/(${ID})(?:/(messages|handoff|close))?$`));
       if (publicMatch) {
@@ -334,15 +378,21 @@ function createAssistant(options) {
           rate("handoff:" + id, 3, 3600000);
           const contact = handoffContact(input, available);
           if (input.text !== undefined && (typeof input.text !== "string" || !input.text.trim() || input.text.length > 1500)) fail(400, "text_required");
-          let shouldNotify;
+          let shouldNotify, previousDelivery;
           const conversation = await withStore(state => {
             const current = visitor(state, id, req);
+            const email = emailRequest(input, contact, current.locale);
+            const duplicate = email && current.messages.find(item => item.requestHash === email.requestHash);
+            if (duplicate) {
+              previousDelivery = !!duplicate.mailAccepted;
+              return clone(current);
+            }
             if (current.status === "closed") fail(409, "conversation_closed");
-            if (input.text) append(current, "user", input.text);
-            shouldNotify = referToStaff(current, contact, available);
+            if (input.text) append(current, "user", input.text, email ? { requestHash: email.requestHash } : {});
+            shouldNotify = referToStaff(current, contact, available, email);
             return clone(current);
           });
-          const notificationSent = shouldNotify ? await sendHandoffNotice(conversation, available, content) : !!conversation.notificationSent;
+          const notificationSent = shouldNotify ? await sendHandoffNotice(conversation, available, content) : (previousDelivery ?? !!conversation.notificationSent);
           json(res, 200, { conversation: view(conversation, available), notificationSent }); return true;
         }
       }
@@ -376,7 +426,7 @@ function createAssistant(options) {
           const [, id, action] = match;
           if (!action) { if (req.method !== "GET") fail(405, "method_not_allowed"); const conversation = await withStore(state => clone(findForOperator(state, id, user)), false); json(res, 200, { conversation: view(conversation, available, true) }); return true; }
           if (req.method !== "POST") fail(405, "method_not_allowed"); const input = await body(req);
-          // Public availability follows office hours. A connected employee may voluntarily answer an existing request later.
+          // Explicit, unexpired presence determines availability; working hours are informational.
           const conversation = await withStore(async state => {
             const staff = await availability(config, user.id);
             if (action !== "close" && !staff.online) fail(409, "staff_unavailable");

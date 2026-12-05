@@ -65,7 +65,7 @@ test("visitor config does not substitute the private routing address for a hidde
   assert(!response.text.includes(f.data.assistant.handoffEmail));
 });
 
-test("live invitations require office hours, presence, consent and explicit staff claim", async t => {
+test("live chats require presence, consent and explicit staff claim", async t => {
   const f = await fixture(t), one = await f.create(), base = "/api/assistant/conversations/" + one.id, staff = "/api/admin/assistant/conversations/" + one.id;
   assert.equal((await f.request("/api/admin/assistant/conversations")).status, 401);
   assert.equal((await f.request("/api/admin/assistant/presence", "POST", { online: true }, { authorization: "Bearer test-admin" })).status, 403);
@@ -86,16 +86,58 @@ test("live invitations require office hours, presence, consent and explicit staf
 
 test("closed-hour requests save callbacks accurately and notifications are consent-scoped", async t => {
   const f = await fixture(t, { notify: async () => ({ sent: false }) }); f.setTime("2026-11-08T04:00:00Z");
-  await f.request("/api/admin/assistant/presence", "POST", { online: true }, f.admin);
   const one = await f.create(), base = "/api/assistant/conversations/" + one.id;
   let response = await f.request("/api/assistant/config"); assert.equal(response.json.isWorkingHours, false); assert.equal(response.json.staffOnline, false);
   response = await f.request(base + "/handoff", "POST", { name: "Visitor", consent: true }, one.headers); assert.equal(response.status, 400); assert.equal(response.json.error, "contact_required");
   response = await f.request(base + "/handoff", "POST", { name: "Visitor", phone: "+996555123456", consent: true }, one.headers); assert.equal(response.status, 200); assert.equal(response.json.notificationSent, false); assert.equal(response.json.conversation.status, "callback"); assert.equal(response.json.conversation.callbackSuggested, true);
   response = await f.request("/api/admin/assistant/conversations", "GET", undefined, f.admin); assert.equal(response.json.conversations[0].contact.phone, "+996555123456"); assert(!Object.hasOwn(response.json.conversations[0], "messages"));
+  response = await f.request("/api/admin/assistant/presence", "POST", { online: true }, f.admin);
+  assert.equal(response.json.available, true); assert.equal(response.json.isWorkingHours, false);
   response = await f.request("/api/admin/assistant/conversations/" + one.id + "/claim", "POST", {}, f.admin); assert.equal(response.status, 200); assert.equal(response.json.conversation.status, "active");
   response = await f.request("/api/admin/assistant/conversations/" + one.id + "/messages", "POST", { text: "Специалист ответил вне рабочего времени" }, f.admin); assert.equal(response.status, 200);
   response = await f.request(base, "GET", undefined, one.headers); assert.equal(response.json.conversation.messages.at(-1).actor, "staff"); assert.equal(response.json.conversation.staffConnected, true);
-  response = await f.request("/api/assistant/config"); assert.equal(response.json.staffOnline, false); assert.equal(response.json.isWorkingHours, false); assert(!response.text.includes("staff-1"));
+  response = await f.request("/api/assistant/config"); assert.equal(response.json.staffOnline, true); assert.equal(response.json.isWorkingHours, false); assert(!response.text.includes("staff-1"));
+});
+
+test("a retried email form stays a single saved callback even if a specialist comes online", async t => {
+  const f = await fixture(t);
+  const url = "/api/assistant/conversations";
+  const form = { intent: "specialist", locale: "en", name: "Visitor", email: "visitor@example.test", text: "What do I send?", consent: true,
+    contactMode: "email", clientRequestId: require("node:crypto").randomUUID() };
+  assert.equal((await f.request(url, "POST", {...form, email: "", phone: "+996111222333"})).json.error, "contact_required");
+  assert.equal((await f.request(url, "POST", {...form, text: ""})).json.error, "text_required");
+  await f.request("/api/admin/assistant/presence", "POST", {online: true}, f.admin);
+  const otherProcess = f.restart();
+  const replies = await Promise.all([f.request(url, "POST", form), f.request(url, "POST", form, {}, otherProcess)]);
+  assert.deepEqual(replies.map(r => r.status).sort(), [200, 201]);
+  const receipt = replies[0].json;
+  assert.equal(receipt.id, replies[1].json.id); assert.equal(receipt.token, replies[1].json.token);
+  assert.equal(receipt.conversation.status, "callback"); assert.equal(receipt.conversation.messages[0].text, form.text);
+  assert.equal(f.notifications.length, 1); assert.equal(f.calls.length, 0);
+  const again = await f.request(url, "POST", form);
+  assert.equal(again.json.notificationSent, true);
+  const stored = await fs.readFile(path.join(f.assistant.dataDir, "conversations.json"), "utf8");
+  assert(!stored.includes(form.clientRequestId)); assert(!stored.includes(receipt.token));
+  assert(!again.text.includes("requestHash")); assert(!again.text.includes("mailAccepted"));
+});
+
+test("an existing chat can submit a separate email form without duplicate messages or repeated notifications", async t => {
+  const f = await fixture(t), chat = await f.create(), url = "/api/assistant/conversations/" + chat.id + "/handoff";
+  const online = {name: "Visitor", consent: true, contactMode: "chat"};
+  assert.equal((await f.request(url, "POST", online, chat.headers)).json.error, "contact_required");
+  await f.request("/api/admin/assistant/presence", "POST", {online: true}, f.admin);
+  assert.equal((await f.request(url, "POST", online, chat.headers)).json.conversation.status, "waiting");
+  await f.request("/api/admin/assistant/conversations/" + chat.id + "/claim", "POST", {}, f.admin);
+  f.advance(3600001); // A new visit to the same conversation, after the operator has left.
+  const form = {name: "Visitor", email: "visitor@example.test", text: "Please reply by email.", consent: true,
+    contactMode: "email", clientRequestId: require("node:crypto").randomUUID()};
+  const sent = await f.request(url, "POST", form, chat.headers);
+  assert.equal(sent.json.conversation.status, "callback"); assert.equal(sent.json.notificationSent, true);
+  const again = await f.request(url, "POST", form, chat.headers);
+  assert.equal(again.json.notificationSent, true);
+  assert.equal(again.json.conversation.messages.filter(item=>item.text === form.text).length, 1);
+  assert.equal(f.notifications.length, 2);
+  assert.equal(f.notifications[1].contact.email, form.email);
 });
 
 test("assistant managers see only conversations shared with staff by the visitor", async t => {
