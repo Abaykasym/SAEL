@@ -42,12 +42,13 @@
   };
   function readable(err) { return err instanceof TypeError ? "Не удалось связаться с сайтом. Проверьте подключение." : err.message; }
 
-  async function api(path, { method = "GET", body, keepalive = false } = {}) {
+  async function api(path, { method = "GET", body, pdf, keepalive = false } = {}) {
     const headers = {};
-    if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (pdf) headers["Content-Type"] = "application/pdf";
+    else if (body !== undefined) headers["Content-Type"] = "application/json";
     if (method !== "GET" && current.csrf) headers["X-CSRF-Token"] = current.csrf;
     const response = await fetch(path, { method, headers, credentials: "same-origin", cache: "no-store", keepalive,
-      body: body === undefined ? undefined : JSON.stringify(body) });
+      body: pdf ?? (body === undefined ? undefined : JSON.stringify(body)) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 403 && data.error === "forbidden_role" && path === "/api/support/prices" && current.user) {
@@ -82,6 +83,7 @@
     $("login-form").reset();
     $("activate-form").reset();
     $("messages").replaceChildren();
+    clearQuoteCards();
     $("threads").replaceChildren();
     $("pairs").replaceChildren();
     $("thread").hidden = true;
@@ -342,7 +344,7 @@
       }
     }
   }
-  function summarySignature(row) { return JSON.stringify([row.updatedAt, row.messageCount, row.status, row.assignedTo, row.staffConnected]); }
+  function summarySignature(row) { return JSON.stringify([row.updatedAt, row.messageCount, row.status, row.assignedTo, row.staffConnected, row.quotes]); }
   function drawList() {
     const filter = $("thread-filter").value;
     const rows = current.rows.filter(row => filter === "closed" ? row.status === "closed"
@@ -355,6 +357,7 @@
       button.type = "button"; button.dataset.id = row.id;
       if (current.thread === row.id) button.setAttribute("aria-current", "true");
       button.append(el("strong", row.contact?.name || "Посетитель сайта"), el("small", states[row.status] || "Диалог"));
+      if (row.quotes?.length) button.append(el("small", "Заявки · " + row.quotes.join(", "), "thread-quotes"));
       if (row.lastMessage?.text) button.append(el("span", row.lastMessage.text.slice(0, 130), "thread-preview"));
       if (current.unread.has(row.id)) button.append(el("span", "Новое", "unread"));
       return button;
@@ -367,11 +370,13 @@
   $("refresh").onclick = refresh;
   function clearThread() {
     current.request++; current.thread = null; current.detail = null; current.detailSignature = "";
+    clearQuoteCards();
     $("desk").classList.remove("detail"); $("thread").hidden = true; $("no-thread").hidden = false;
     $("no-thread").querySelector("h2").textContent = "Выберите обращение";
   }
   $("back-threads").onclick = () => { clearThread(); drawList(); $("thread-filter").focus(); };
   function selectThread(id) {
+    if (id !== current.thread) clearQuoteCards();
     current.thread = id; current.detail = null; current.detailSignature = ""; current.unread.delete(id); updateUnread();
     $("desk").classList.add("detail"); $("thread").hidden = true; $("no-thread").hidden = false;
     $("no-thread").querySelector("h2").textContent = "Загружаем диалог…";
@@ -400,6 +405,11 @@
       const author = { user: row.contact?.name || "Клиент", staff: message.staffName || "Специалист SAEL", assistant: "Помощник SAEL", system: "Событие" };
       const time = new Date(message.createdAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
       article.append(el("small", (author[message.actor] || "Событие") + " · " + time), el("p", message.text));
+      const proposal = message.proposal;
+      if (proposal?.reference && proposal.version) {
+        article.append(quoteLink(quoteUrl(row.id, proposal.reference) + "/proposal/" + encodeURIComponent(proposal.version),
+          "Скачать КП " + proposal.reference + " · PDF"));
+      }
       history.append(article);
     }
     if (atEnd || focus) history.scrollTop = history.scrollHeight;
@@ -413,6 +423,7 @@
     if (!row) return;
     const own = row.assignedTo === current.user?.id, active = row.status === "active";
     const allowed = own && active && current.online;
+    syncQuoteCards(row, allowed);
     $("claim").hidden = !["waiting", "callback"].includes(row.status) && !(active && !own && !row.staffConnected);
     $("claim").disabled = !current.online || current.sending;
     $("close-thread").hidden = row.status === "closed" || (!!row.assignedTo && !own);
@@ -447,6 +458,122 @@
   $("claim").onclick = () => threadAction("claim");
   $("close-thread").onclick = () => threadAction("close");
   $("reply-form").onsubmit = event => { event.preventDefault(); threadAction("messages"); };
+
+  const quoteCards = new Map();
+  function quoteUrl(threadId, reference) {
+    return chatApi + "conversations/" + encodeURIComponent(threadId) + "/quotes/" + encodeURIComponent(reference);
+  }
+  function clearQuoteCards() {
+    quoteCards.clear();
+    $("thread-quote-list").replaceChildren();
+    $("thread-quotes").hidden = true;
+  }
+  function quoteLink(address, label) {
+    const link = el("a", label); link.href = address; link.download = ""; return link;
+  }
+  function showQuoteRequest(container, request, address) {
+    const f = request.fields || {}, unit = { sample: "проб.", test: "исп.", batch: "парт.", kg: "кг", hour: "ч" };
+    const received = new Date(request.receivedAt);
+    const details = [
+      ["Дата заявки (Бишкек)", Number.isNaN(received.getTime()) ? "" : received.toLocaleString("ru-RU", { timeZone: "Asia/Bishkek" })],
+      ["Компания", f.company], ["Контактное лицо", f.person], ["Электронная почта", f.email], ["Телефон", f.phone], ["Страна", f.country],
+      ["Материал", f.sample_type], ["Количество образцов", f.sample_count], ["Описание задачи", f.research], ["Метод", f.method],
+      ["Срочность", ({ standard: "Обычный срок", urgent: "Срочно" })[f.urgency]], ["Желаемая дата", f.deadline],
+      ["Пожелания", f.comment]
+    ].filter(([, value]) => value !== undefined && value !== null && value !== "");
+    const lines = ["Заявка " + request.reference], list = el("dl", null, "quote-fields");
+    for (const [label, value] of details) {
+      list.append(el("dt", label), el("dd", value)); lines.push(label + ": " + value);
+    }
+    container.append(list);
+    const items = Array.isArray(f.quote_items) ? f.quote_items : [];
+    if (items.length) {
+      const analyses = el("ul"); container.append(el("h5", "Запрошенные исследования"), analyses);
+      lines.push("", "Запрошенные исследования");
+      for (const item of items) {
+        const name = [item.code, item.title || item.id].filter(Boolean).join(" · ");
+        const quantity = Number(item.quantity).toLocaleString("ru-RU") + " " + (unit[item.unit] || item.unit || "");
+        const line = name + " — " + quantity; analyses.append(el("li", line)); lines.push(line);
+      }
+    }
+    if (request.attachment?.filename) {
+      container.append(quoteLink(address + "/attachment", "Скачать ТЗ · " + request.attachment.filename));
+      lines.push("Приложенное ТЗ: " + request.attachment.filename);
+    }
+    const copy = el("button", "Скопировать для бланка"), note = el("p", "", "muted");
+    copy.type = "button"; note.setAttribute("role", "status"); container.append(copy, note);
+    copy.onclick = async () => {
+      const text = lines.join("\n");
+      try { await navigator.clipboard.writeText(text); note.textContent = "Данные заявки скопированы."; }
+      catch {
+        let fallback = container.querySelector("textarea");
+        if (!fallback) {
+          const label = el("label", "Текст для копирования"); fallback = el("textarea");
+          fallback.readOnly = true; fallback.rows = 6; label.append(fallback); container.append(label);
+        }
+        fallback.value = text; fallback.focus(); fallback.select(); note.textContent = "Текст выделен. Используйте команду «Копировать».";
+      }
+    };
+  }
+  function quoteCard(threadId, reference) {
+    const address = quoteUrl(threadId, reference), card = el("section", null, "quote-card");
+    const heading = el("h4", "Заявка " + reference), open = el("button", "Открыть заявку");
+    const details = el("div", null, "quote-detail"), data = el("div", null, "quote-data"), status = el("p");
+    open.type = "button"; open.setAttribute("aria-expanded", "false"); open.setAttribute("aria-controls", "staff-quote-" + reference);
+    details.id = "staff-quote-" + reference; details.hidden = true; status.setAttribute("role", "status");
+    const form = el("form", null, "proposal-form"), label = el("label", "Подписанное КП в формате PDF (до 10 МБ)");
+    const file = el("input"), send = el("button", "Отправить подписанное КП в чат", "primary");
+    file.type = "file"; file.accept = "application/pdf,.pdf"; file.required = true; send.type = "submit";
+    label.append(file); form.append(label, send); details.append(data, form); card.append(heading, open, details, status);
+    let loaded = false, sending = false;
+    function notice(text, bad = false) { status.textContent = text; status.classList.toggle("error", bad); }
+    open.onclick = async () => {
+      if (!loaded) {
+        if (open.disabled) return;
+        open.disabled = true; notice("Загружаем заявку…");
+        try {
+          const result = await api(address);
+          if (!card.isConnected) return;
+          showQuoteRequest(data, result.request, address); loaded = true; notice("");
+        } catch (error) { notice(readable(error), true); return; }
+        finally { open.disabled = false; }
+      }
+      details.hidden = !details.hidden;
+      open.setAttribute("aria-expanded", String(!details.hidden)); open.textContent = details.hidden ? "Открыть заявку" : "Свернуть заявку";
+    };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const document = file.files[0];
+      if (sending || !document || form.hidden) return;
+      if (!document.size || document.size > 10 * 1024 * 1024) { notice("Выберите непустой PDF размером до 10 МБ.", true); return; }
+      if (!/\.pdf$/i.test(document.name) && document.type !== "application/pdf") { notice("Выберите документ PDF.", true); return; }
+      if (!confirm("Отправить клиенту файл «" + document.name + "» по заявке " + reference + "?")) return;
+      sending = true; send.disabled = file.disabled = true; notice("Отправляем документ…");
+      try {
+        const result = await api(address + "/proposal", { method: "POST", pdf: document });
+        if (!card.isConnected || current.thread !== threadId) return;
+        current.request++;
+        if (!current.detail || Date.parse(result.conversation.updatedAt) >= Date.parse(current.detail.updatedAt)) renderThread(result.conversation);
+        file.value = ""; notice("КП отправлено. Клиент может скачать документ в переписке."); refresh();
+      } catch (error) { notice(readable(error), true); }
+      finally { sending = false; send.disabled = file.disabled = false; }
+    };
+    return { card, form };
+  }
+  function syncQuoteCards(row, canSend) {
+    const list = $("thread-quote-list"), references = Array.isArray(row.quotes) ? row.quotes : [];
+    if (list.dataset.thread !== row.id) { clearQuoteCards(); list.dataset.thread = row.id; }
+    $("thread-quotes").hidden = !references.length;
+    for (const [reference, parts] of quoteCards) if (!references.includes(reference)) {
+      parts.card.remove(); quoteCards.delete(reference);
+    }
+    for (const reference of references) {
+      if (!quoteCards.has(reference)) {
+        const parts = quoteCard(row.id, reference); list.append(parts.card); quoteCards.set(reference, parts);
+      }
+      quoteCards.get(reference).form.hidden = !canSend;
+    }
+  }
 
   let priceData = null, selectedPriceId = null, priceDirty = false, priceSaving = false, priceRequest = 0;
   let priceLoading = false, permissionCheck = null;

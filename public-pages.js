@@ -24,7 +24,7 @@ function createPublicPages(templateRoot, readSnapshot) {
     res.setHeader("X-Robots-Tag","noindex");
     if (status === 503) res.setHeader("Retry-After","60");
     const title = messages[status === 404 ? 0 : 1];
-    send(req,res,status,"text/html",'<!doctype html><html lang="' + (lang === "kg" ? "ky" : lang) + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + ' — SAEL</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/assistant.css?v=staff-presence-1"><script defer src="/assistant-client.js?v=staff-presence-1"></script><main class="wrap"><h1>' + title + '</h1><p><a href="/' + lang + '/">' + messages[3] + '</a></p><p>' + messages[2] + ' · <a href="tel:+996313331925">+996 3133 31925</a></p></main></html>');
+    send(req,res,status,"text/html",'<!doctype html><html lang="' + (lang === "kg" ? "ky" : lang) + '"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title + ' — SAEL</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/assistant.css?v=chat-session-1"><script defer src="/assistant-client.js?v=chat-session-1"></script><main class="wrap"><h1>' + title + '</h1><p><a href="/' + lang + '/">' + messages[3] + '</a></p><p>' + messages[2] + ' · <a href="tel:+996313331925">+996 3133 31925</a></p></main></html>');
   }
   return async function handle(req,res,url) {
     const pathname = url.pathname;

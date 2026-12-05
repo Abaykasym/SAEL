@@ -6,6 +6,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const net = require("node:net");
 const { siteImagePath } = require("./site-assets");
+const { quoteFileRoute, handleQuoteFile, handoffBrowserToken } = require("./quote-discussions");
 const ID = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const MAX_MESSAGES = 80;
 const BODY_LIMIT = 8192;
@@ -14,7 +15,15 @@ const PRESENCE_MS = 75000;
 const SUPPORT_PRESENCE_MS = 150000;
 const WAIT_MS = 120000;
 const RETENTION_DAYS = Math.min(365, Math.max(1, Number(process.env.ASSISTANT_RETENTION_DAYS) || 30));
+const CHAT_SESSION_COOKIE = "sael_chat_v1";
+const CHAT_SESSION_MS = Math.min(RETENTION_DAYS, 30) * 86400000;
+const MAX_CHAT_SESSIONS = 8;
 const MESSAGES = {
+  proposal_pdf_required: "Выберите готовое коммерческое предложение в формате PDF.",
+  proposal_too_large: "Размер PDF превышает 10 МБ.",
+  quote_link_conflict: "Эта заявка уже передана в другой диалог.",
+  quote_contact_conflict: "У текущего диалога другой контакт. Начните новую беседу для этой заявки.",
+  conversation_exists: "В этом браузере уже выбран другой диалог. Обновите окно чата.",
   not_found: "Диалог не найден или срок хранения истёк.", consent_required: "Подтвердите согласие на обработку данных диалога.",
   invalid_request: "Проверьте данные запроса.", request_too_large: "Сообщение слишком большое.", text_required: "Введите сообщение длиной до 1500 символов.",
   rate_limited: "Слишком много сообщений. Подождите немного и повторите.", assistant_disabled: "Помощник временно отключён. Свяжитесь с лабораторией напрямую.",
@@ -156,10 +165,13 @@ function createAssistant(options) {
     const item = buckets.get(key) || { count: 0, expiresAt: now + window }; item.count++; buckets.set(key, item);
     if (item.count > count || buckets.size > 10000) fail(429, "rate_limited");
   }
+  function secureRequest(req) {
+    return !!req.socket.encrypted || (trustedProxy(req) && String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https");
+  }
   function publicOrigin(req) {
     const supplied = String(req.headers.origin || ""); if (!supplied) fail(403, "forbidden_origin");
     let expected = process.env.PUBLIC_ORIGIN || process.env.CMS_PUBLIC_ORIGIN;
-    if (!expected) { const secure = !!req.socket.encrypted || (trustedProxy(req) && String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https"); expected = (secure ? "https://" : "http://") + String(req.headers.host || ""); }
+    if (!expected) expected = (secureRequest(req) ? "https://" : "http://") + String(req.headers.host || "");
     try { if (new URL(expected).origin !== supplied) fail(403, "forbidden_origin"); } catch (error) { if (error instanceof AssistantError) throw error; fail(403, "forbidden_origin"); }
   }
   async function body(req) {
@@ -175,15 +187,51 @@ function createAssistant(options) {
     if (conversation.messages.length >= MAX_MESSAGES) fail(409, "conversation_limit");
     conversation.messages.push({ id: crypto.randomUUID(), actor, role: actor, text: plain(text, actor === "assistant" ? 4000 : 1500), createdAt: stamp(), ...extra }); conversation.updatedAt = stamp();
   }
+  function visitorByToken(state, id, req) {
+    const token = String(req.headers["x-chat-token"] || "");
+    if (!/^[a-zA-Z0-9_-]{40,60}$/.test(token)) fail(404, "not_found");
+    const conversation = state.conversations.find(item => item.id === id);
+    if (!conversation || !equal(conversation.tokenHash, hash(token))) fail(404, "not_found");
+    return conversation;
+  }
+  function chatCookie(req) {
+    const values = String(req.headers.cookie || "").split(";").map(value => value.trim()).filter(value => value.startsWith(CHAT_SESSION_COOKIE + "="));
+    if (values.length !== 1) return "";
+    const token = values[0].slice(CHAT_SESSION_COOKIE.length + 1);
+    return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : "";
+  }
+  function browserBinding(state, token) {
+    if (!token) return null;
+    const digest = hash(token), now = time();
+    for (const conversation of state.conversations) {
+      const session = conversation.browserSessions?.find(item => item.expiresAt > now && equal(item.hash, digest));
+      if (session) return { conversation, session };
+    }
+    return null;
+  }
+  function attachBrowser(conversation, token = crypto.randomBytes(32).toString("base64url")) {
+    const active = (conversation.browserSessions || []).filter(item => item.expiresAt > time()).slice(-(MAX_CHAT_SESSIONS - 1));
+    active.push({ hash: hash(token), expiresAt: time() + CHAT_SESSION_MS });
+    conversation.browserSessions = active;
+    return token;
+  }
+  function sendChatCookie(req, res, token) {
+    const configured = process.env.PUBLIC_ORIGIN || process.env.CMS_PUBLIC_ORIGIN || "";
+    const secure = secureRequest(req) || configured.startsWith("https://") || process.env.NODE_ENV === "production";
+    res.setHeader("Set-Cookie", CHAT_SESSION_COOKIE + "=" + token + "; Path=/api/assistant; HttpOnly; SameSite=Strict; Max-Age=" + Math.floor(CHAT_SESSION_MS / 1000) + (secure ? "; Secure" : ""));
+  }
   function visitor(state, id, req) {
-    const token = String(req.headers["x-chat-token"] || ""); if (!/^[a-zA-Z0-9_-]{40,60}$/.test(token)) fail(404, "not_found");
-    const conversation = state.conversations.find(item => item.id === id); if (!conversation || !equal(conversation.tokenHash, hash(token))) fail(404, "not_found"); return conversation;
+    if (req.headers["x-chat-token"] !== undefined) return visitorByToken(state, id, req);
+    const binding = browserBinding(state, chatCookie(req));
+    if (!binding || binding.session.forgotten || binding.conversation.id !== id) fail(404, "not_found");
+    return binding.conversation;
   }
   function find(state, id) { const conversation = state.conversations.find(item => item.id === id); if (!conversation) fail(404, "not_found"); return conversation; }
-  function sharedMessage(message) { const { staffId, requestHash, mailAccepted, ...publicMessage } = message; return publicMessage; }
+  function sharedMessage(message) { const { staffId, requestHash, mailAccepted, proposalDigest, ...publicMessage } = message; return publicMessage; }
   function view(conversation, available, admin = false, summary = false) {
     const connected = conversation.status === "active" && available.onlineIds.includes(conversation.assignedTo);
     const result = { id: conversation.id, locale: conversation.locale, status: conversation.status, createdAt: conversation.createdAt, updatedAt: conversation.updatedAt,  contact: conversation.contact || null, requestedAt: conversation.requestedAt || null, staffAvailable: available.staffOnline, staffConnected: connected, isWorkingHours: available.isWorkingHours, callbackSuggested: conversation.status === "callback" || (conversation.status === "active" && !connected) || (conversation.status === "waiting" && (!available.staffOnline || time() - Date.parse(conversation.requestedAt) >= WAIT_MS)), needsHuman: !!conversation.needsHuman, mode: conversation.mode || "knowledge" };
+    if (conversation.quotes?.length) result.quotes = conversation.quotes;
     if (summary) {
       result.messageCount = conversation.messages.length;
       result.lastMessage = result.messageCount ? sharedMessage(conversation.messages.at(-1)) : null;
@@ -214,11 +262,15 @@ function createAssistant(options) {
   function emailRequest(input, contact, lang) {
     if (input.contactMode !== "email") return null;
     if (typeof input.text !== "string" || !plain(input.text, 1500) || input.text.length > 1500) fail(400, "text_required");
+    return firstRequestKey(input, contact, lang, "email");
+  }
+  function firstRequestKey(input, contact, lang, channel) {
     if (input.clientRequestId !== undefined && (typeof input.clientRequestId !== "string" || !/^[A-Za-z0-9_-]{32,100}$/.test(input.clientRequestId))) fail(400, "invalid_request");
-    // A browser-generated random key lets a retried submission recover its original receipt.
-    // Only the hash is persisted. Knowing the contact details alone never grants access.
     const nonce = input.clientRequestId || crypto.randomBytes(32).toString("base64url");
-    const token = crypto.createHash("sha256").update(JSON.stringify([nonce, lang, contact.name, contact.email, contact.phone, input.text])).digest("base64url");
+    // Keep existing email receipts compatible. A live request uses its own domain and exact original payload.
+    const scope = [nonce, lang, contact.name, contact.email, contact.phone, input.text];
+    if (channel === "chat") scope.unshift("direct-chat-v1");
+    const token = crypto.createHash("sha256").update(JSON.stringify(scope)).digest("base64url");
     return { token, requestHash: hash(token) };
   }
   function referToStaff(conversation, contact, available, email) {
@@ -317,45 +369,151 @@ function createAssistant(options) {
       await ready;
       if (publicPath) rate("read:" + ip(req), 240, 60000);
       const { content, config } = await settings(), available = await availability(config);
+      if (pathname === "/api/assistant/quote-discussion") {
+        if (req.method !== "POST") fail(405, "method_not_allowed");
+        publicOrigin(req);
+        if (!options.quoteStore || !config.specialistEnabled) fail(503, "assistant_disabled");
+        rate("quote-discuss:" + ip(req), 15, 60000);
+        const { reference, receipt, consent } = await body(req);
+        if (consent !== true) fail(400, "consent_required");
+        if (typeof reference !== "string" || typeof receipt !== "string") fail(400, "invalid_request");
+        const fields = await options.quoteStore.discussionDetails(reference, receipt);
+        let browserToken, notify = false;
+        const fallback = handoffBrowserToken(req, reference, receipt);
+        const chat = await withStore(state => {
+          const bound = browserBinding(state, chatCookie(req));
+          let current = bound && !bound.session.forgotten ? bound.conversation : null;
+          const linked = state.conversations.find(item => item.quotes?.includes(reference));
+          if (linked) {
+            if (!bound && fallback && linked.handoffRetryUntil > time()) {
+              const prior = browserBinding(state, fallback);
+              if (prior?.conversation.id === linked.id && !prior.session.forgotten) {
+                browserToken = fallback;
+                return linked;
+              }
+            }
+            if (current?.id !== linked.id) fail(409, "quote_link_conflict");
+            return linked;
+          }
+          if (!current || current.status === "closed") {
+            if (state.conversations.length >= limit) fail(503, "capacity_reached");
+            current = { id: crypto.randomUUID(), tokenHash: hash(crypto.randomBytes(32)), locale: locale(fields.language),
+              status: "ai", createdAt: stamp(), updatedAt: stamp(), consentAt: stamp(), messages: [], mode: "knowledge" };
+            browserToken = attachBrowser(current, fallback || undefined);
+            if (fallback) current.handoffRetryUntil = time() + 600000;
+            state.conversations.push(current);
+          } else if (current.contact?.email && current.contact.email.toLowerCase() !== fields.email.toLowerCase()) {
+            fail(409, "quote_contact_conflict");
+          }
+          const contact = { name: fields.person, email: fields.email, phone: fields.phone, consentAt: stamp() };
+          const requested = {ru:"Прошу подготовить коммерческое предложение по заявке ",kg:"Өтүнмө боюнча коммерциялык сунуш даярдап бериңиз — ",en:"Please prepare a quotation for request "};
+          append(current, "user", requested[current.locale] + reference + ".");
+          notify = referToStaff(current, contact, available, null);
+          (current.quotes ||= []).push(reference);
+          return current;
+        });
+        if (browserToken) sendChatCookie(req, res, browserToken);
+        if (notify) await sendHandoffNotice(chat, available, content);
+        json(res, 200, { conversation: view(chat, available) }); return true;
+      }
+      const quoteFile = pathname.match(quoteFileRoute);
+      if (quoteFile && options.quoteStore) {
+        await handleQuoteFile(req, res, quoteFile, { store: options.quoteStore, withStore, fail, json, view,
+          available, availability, config, operator, findForOperator, visitor, append, staffDisplayName });
+        return true;
+      }
       if (pathname === "/api/assistant/config") {
         if (req.method !== "GET") fail(405, "method_not_allowed");
         const aiConfigured = typeof options.aiConfigured === "function" ? !!options.aiConfigured() : !!options.aiConfigured;
         json(res, 200, { ...config, isWorkingHours: available.isWorkingHours, staffOnline: available.staffOnline, onlineCount: available.onlineCount, aiConfigured }); return true;
+      }
+      if (pathname === "/api/assistant/session") {
+        if (req.method !== "GET") fail(405, "method_not_allowed");
+        const token = chatCookie(req);
+        const current = token && await withStore(state => browserBinding(state, token), false);
+        json(res, 200, { conversation: current && !current.session.forgotten ? view(current.conversation, available) : null });
+        return true;
+      }
+      if (pathname === "/api/assistant/session/forget") {
+        if (req.method !== "POST") fail(405, "method_not_allowed");
+        publicOrigin(req);
+        const input = await body(req);
+        if (typeof input.id !== "string" || !new RegExp("^" + ID + "$").test(input.id)) fail(400, "invalid_request");
+        const token = chatCookie(req);
+        if (token) await withStore(state => {
+          const current = browserBinding(state, token);
+          if (!current) return;
+          if (current.conversation.id !== input.id) fail(409, "conversation_exists");
+          current.session.forgotten = true;
+          current.conversation.initialRequestForgotten = true;
+        });
+        // An old tab must never clear a newer cookie while its HTTP response is in flight.
+        json(res, 200, { ok: true });
+        return true;
       }
       if (pathname === "/api/assistant/conversations") {
         if (req.method !== "POST") fail(405, "method_not_allowed"); publicOrigin(req); rate("create:" + ip(req), 5, 3600000);
         const input = await body(req); if (input.consent !== true) fail(400, "consent_required");
         const direct = input.intent === "specialist";
         if (!(direct ? config.specialistEnabled : config.enabled)) fail(503, "assistant_disabled");
-        const contact = direct ? handoffContact(input, available) : null;
+        const retryableChat = direct && input.contactMode === "chat" && input.clientRequestId !== undefined;
+        // An already accepted live question can be retried after the staff member has signed out.
+        const contact = direct ? handoffContact(input, retryableChat ? { staffOnline: true } : available) : null;
         if (direct && (typeof input.text !== "string" || !input.text.trim() || input.text.length > 1500)) fail(400, "text_required");
         const lang = locale(input.locale), email = direct ? emailRequest(input, contact, lang) : null;
-        const token = email?.token || crypto.randomBytes(32).toString("base64url"), id = crypto.randomUUID();
+        const receipt = email || (retryableChat ? firstRequestKey(input, contact, lang, "chat") : null);
+        const token = receipt?.token || crypto.randomBytes(32).toString("base64url"), id = crypto.randomUUID();
         const conversation = { id, tokenHash: hash(token), locale: lang, status: "ai", createdAt: stamp(), updatedAt: stamp(), consentAt: stamp(), messages: [], mode: "knowledge" };
         if (direct) {
           append(conversation, "user", input.text, email ? { requestHash: email.requestHash } : {});
           referToStaff(conversation, contact, available, email);
         } else append(conversation, "assistant", config.welcome[lang] || TEXT[lang].welcome);
+        let browserToken;
         const saved = await withStore(state => {
-          const existing = email && state.conversations.find(item => item.tokenHash === email.requestHash);
-          if (existing) return existing;
+          const useBrowser = req.headers["x-chat-session"] === "1";
+          const existing = receipt && state.conversations.find(item => item.tokenHash === receipt.requestHash);
+          const binding = useBrowser && browserBinding(state, chatCookie(req));
+          if (binding && (binding.session.forgotten
+            ? existing?.id === binding.conversation.id
+            : binding.conversation.id !== existing?.id)) fail(409, "conversation_exists");
+          if (existing) {
+            if (existing.initialRequestForgotten && (!binding || binding.session.forgotten)) fail(409, "conversation_exists");
+            if (useBrowser && (!binding || binding.session.forgotten)) browserToken = attachBrowser(existing);
+            return existing;
+          }
           if (state.conversations.length >= limit) fail(503, "capacity_reached");
+          if (retryableChat && !available.staffOnline) handoffContact(input, available);
+          if (useBrowser) browserToken = attachBrowser(conversation);
           state.conversations.push(conversation);
           return conversation;
         });
+        if (browserToken) sendChatCookie(req, res, browserToken);
         const created = saved.id === id;
         if (created) await audit("conversation_created", id);
         const notificationSent = direct && (created ? await sendHandoffNotice(saved, available, content) :
-          !!saved.messages.find(item => item.requestHash === email.requestHash)?.mailAccepted);
+          email ? !!saved.messages.find(item => item.requestHash === email.requestHash)?.mailAccepted : !!saved.notificationSent);
         json(res, created ? 201 : 200, { id: saved.id, token, conversation: view(saved, available), ...(direct ? { notificationSent } : {}) }); return true;
       }
-      const publicMatch = pathname.match(new RegExp(`^/api/assistant/conversations/(${ID})(?:/(messages|handoff|close))?$`));
+      const publicMatch = pathname.match(new RegExp(`^/api/assistant/conversations/(${ID})(?:/(messages|handoff|close|resume))?$`));
       if (publicMatch) {
         const [, id, action] = publicMatch;
         if (!action) {
           if (req.method !== "GET") fail(405, "method_not_allowed"); const conversation = await withStore(state => clone(visitor(state, id, req)), false); json(res, 200, { conversation: view(conversation, available) }); return true;
         }
         if (req.method !== "POST") fail(405, "method_not_allowed"); publicOrigin(req); const input = await body(req);
+        if (action === "resume") {
+          let browserToken;
+          const conversation = await withStore(state => {
+            const binding = browserBinding(state, chatCookie(req));
+            const current = visitorByToken(state, id, req);
+            if (binding && (binding.session.forgotten || binding.conversation.id !== id)) fail(409, "conversation_exists");
+            if (!binding) browserToken = attachBrowser(current);
+            return clone(current);
+          });
+          if (browserToken) sendChatCookie(req, res, browserToken);
+          json(res, 200, { conversation: view(conversation, available) });
+          return true;
+        }
         if (action === "close") {
           const conversation = await withStore(state => { const current = visitor(state, id, req); if (current.status !== "closed") { current.status = "closed"; delete current.aiPending; if (current.messages.length < MAX_MESSAGES) append(current, "system", TEXT[current.locale].closed); } return clone(current); });
           await audit("visitor_closed", id); json(res, 200, { conversation: view(conversation, available) }); return true;

@@ -139,8 +139,9 @@
 .sael-assistant-message-meta time { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .sael-assistant-message-text { color: var(--sael-chat-ink); font-size: 13px; line-height: 1.75; white-space: pre-wrap; }
 .sael-assistant-sources { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #d9dcde; font-size: 11px; line-height: 1.55; }
+.sael-assistant-proposal { display: inline-block; margin-top: 8px; padding-block: 5px; font-weight: 650; }
 .sael-assistant-sources > span { color: var(--sael-chat-muted); font-weight: 650; }
-.sael-assistant-sources a { color: #a00000; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.sael-assistant-sources a, .sael-assistant-proposal { color: #a00000; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .sael-assistant-status { margin: 14px 0 0; padding: 10px 12px; border: 1px solid #d7dcd9; border-radius: 6px; color: #36543e; background: #f4f8f5; font-size: 12px; line-height: 1.7; }
 .sael-assistant-error { margin: 12px 0 0; padding: 10px 12px; border: 1px solid #e3bdbd; border-radius: 6px; color: #970000; background: #fff4f4; font-size: 12px; line-height: 1.6; }
 .sael-assistant-bottom { flex: 0 0 auto; padding: 12px 16px 13px; border-top: 1px solid #dce0e2; background: #fff; }

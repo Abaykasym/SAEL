@@ -279,7 +279,44 @@ function createQuoteStore(dataDir, now = () => new Date()) {
     if (!attachment) throw new QuoteError(404, "quote_attachment_not_found");
     return { ...attachment, data: await fs.readFile(path.join(directory(reference), "attachment")) };
   }
-  return { accept, detail, list, download, markDelivery, routing, saveRouting, saveWorkflow };
+  async function discussionDetails(reference, receipt) {
+    if (!UUID.test(receipt || "")) throw new QuoteError(404, "quote_not_found");
+    let record;
+    try { record = await readJson(path.join(directory(reference), "request.json")); }
+    catch (error) { if (error.code === "ENOENT") throw new QuoteError(404, "quote_not_found"); throw error; }
+    if (!record.keyHash || !crypto.timingSafeEqual(Buffer.from(sha(receipt.toLowerCase())), Buffer.from(record.keyHash))) {
+      throw new QuoteError(404, "quote_not_found");
+    }
+    return record.fields;
+  }
+  function proposalFile(reference, version) {
+    if (!UUID.test(version)) throw new QuoteError(404, "proposal_not_found");
+    return path.join(directory(reference), "proposal-" + version + ".pdf");
+  }
+  async function saveProposal(reference, version, pdf) {
+    const file = proposalFile(reference, version);
+    try { await fs.writeFile(file, pdf, { flag: "wx", mode: 0o600 }); }
+    catch (error) {
+      if (error.code !== "EEXIST") await fs.unlink(file).catch(() => {});
+      throw error;
+    }
+  }
+  async function readProposal(reference, version) {
+    return { filename: reference + ".pdf", data: await fs.readFile(proposalFile(reference, version)) };
+  }
+  return { accept, detail, list, download, markDelivery, routing, saveRouting, saveWorkflow,
+    discussionDetails, saveProposal, readProposal, discardProposal: (ref, version) => fs.unlink(proposalFile(ref, version)) };
 }
 
-module.exports = { QuoteError, quoteParameters, createQuoteStore, formatQuantity };
+function quoteDownload(res, file) {
+  const ascii = file.filename.replace(/[^a-zA-Z0-9._ -]/g, "_");
+  res.setHeader("Content-Type", "application/octet-stream");
+  const extendedName = ascii === file.filename ? "" : "; filename*=UTF-8''" + encodeURIComponent(file.filename).replace(/'/g, "%27");
+  res.setHeader("Content-Disposition", 'attachment; filename="' + ascii + '"' + extendedName);
+  res.setHeader("Content-Length", file.data.length);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.end(file.data);
+}
+
+module.exports = { QuoteError, quoteParameters, createQuoteStore, formatQuantity, quoteDownload };

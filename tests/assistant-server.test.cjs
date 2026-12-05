@@ -53,6 +53,80 @@ test("private visitor tokens, consent, model identity and persistence", async t 
   assert.equal((await f.request(base + "/messages", "POST", { text: "after close" }, one.headers)).status, 409);
 });
 
+test("a persistent browser session restores its own conversations with contacts, including a closed transcript", async t => {
+  const f = await fixture(t), list = "/api/assistant/conversations", session = "/api/assistant/session";
+  process.env.PUBLIC_ORIGIN = "https://sael.example.test";
+  const modern = { "x-chat-session": "1", origin: process.env.PUBLIC_ORIGIN };
+  const contact = { name: "Клиент", email: "visitor@example.test" };
+  const created = await f.request(list, "POST", { locale: "ru", intent: "specialist", consent: true,
+    contactMode: "email", ...contact, text: "Уточните стоимость" }, modern);
+  assert.equal(created.status, 201);
+  const cookie = created.headers.get("set-cookie"), value = cookie.split(";")[0];
+  assert.match(cookie, /; Path=\/api\/assistant; HttpOnly; SameSite=Strict; Max-Age=2592000; Secure/);
+  const browser = { ...modern, cookie: value };
+  const id = created.json.id, url = list + "/" + id;
+  const stored = await fs.readFile(path.join(f.assistant.dataDir, "conversations.json"), "utf8");
+  assert(!stored.includes(value.split("=")[1]));
+  assert(!value.includes(contact.email));
+  assert.equal((await f.request(session)).json.conversation, null);
+  assert.equal((await f.request(session, "GET", undefined, {cookie: "sael_chat_v1=" + "z".repeat(43)})).json.conversation, null);
+  assert.equal((await f.request(session, "GET", undefined, browser)).json.conversation.contact.email, contact.email);
+  assert.equal((await f.request(url, "GET", undefined, { ...browser, "x-chat-token": "wrong" })).status, 404);
+  const followup = await f.request(url + "/messages", "POST", { text: "Ещё один вопрос" }, browser);
+  assert.equal(followup.status, 200);
+  assert.equal(f.notifications.length, 1);
+  const restarted = f.restart();
+  const restored = await f.request(session, "GET", undefined, browser, restarted);
+  assert.equal(restored.json.conversation.messages.at(-1).text, "Ещё один вопрос");
+  assert(!restored.text.includes("tokenHash")); assert(!restored.text.includes("browserSessions")); assert(!restored.text.includes(value.split("=")[1]));
+  assert.equal((await f.request(url + "/close", "POST", {}, { ...browser, origin: "https://other.example.test" })).status, 403);
+  await f.request(url + "/close", "POST", {}, browser);
+  assert.equal((await f.request(session, "GET", undefined, browser)).json.conversation.status, "closed");
+  assert.equal((await f.request(url + "/messages", "POST", { text: "Closed" }, browser)).json.error, "conversation_closed");
+  const pending = await f.request(list, "POST", { consent: true }, browser);
+  assert.equal(pending.status, 409); assert.equal(pending.json.error, "conversation_exists"); assert(!pending.headers.has("set-cookie"));
+  const forget = session + "/forget";
+  assert.equal((await f.request(forget, "POST", { id }, { ...browser, origin: "https://other.example.test" })).status, 403);
+  assert.equal((await f.request(forget, "POST", { id }, browser)).status, 200);
+  assert.equal((await f.request(session, "GET", undefined, browser)).json.conversation, null);
+  assert.equal((await f.request(url, "GET", undefined, browser)).status, 404);
+  const lateResume = await f.request(url + "/resume", "POST", {}, { ...browser, "x-chat-token": created.json.token });
+  assert.equal(lateResume.status, 409); assert(!lateResume.headers.has("set-cookie"));
+  const next = await f.request(list, "POST", { consent: true }, browser);
+  assert.equal(next.status, 201);
+  const current = { ...modern, cookie: next.headers.get("set-cookie").split(";")[0] };
+  const stale = await f.request(forget, "POST", { id }, current);
+  assert.equal(stale.status, 409); assert(!stale.headers.has("set-cookie"));
+  const staleResume = await f.request(url + "/resume", "POST", {}, { ...current, "x-chat-token": created.json.token });
+  assert.equal(staleResume.status, 409); assert(!staleResume.headers.has("set-cookie"));
+  assert.equal((await f.request(session, "GET", undefined, current)).json.conversation.id, next.json.id);
+  assert.equal((await f.request(url, "GET", undefined, current)).status, 404);
+});
+
+test("legacy bearers migrate without a new discussion and browser access expires even for a retained conversation", async t => {
+  const f = await fixture(t);
+  const list = "/api/assistant/conversations", session = "/api/assistant/session";
+  const old = await f.request(list, "POST", { consent: true });
+  assert(!old.headers.has("set-cookie"));
+  const { id, token } = old.json, path = list + "/" + id, bearer = { "x-chat-token": token };
+  assert.equal((await f.request(path + "/resume", "POST", {})).status, 404);
+  assert.equal((await f.request(path + "/resume", "POST", {}, { ...bearer, origin: "http://other.example.test" })).status, 403);
+  const migrated = await f.request(path + "/resume", "POST", {}, bearer);
+  assert.equal(migrated.status, 200); assert.equal(migrated.json.conversation.id, id);
+  const browser = { cookie: migrated.headers.get("set-cookie").split(";")[0] };
+  const repeated = await f.request(path + "/resume", "POST", {}, { ...browser, ...bearer });
+  assert.equal(repeated.status, 200); assert(!repeated.headers.has("set-cookie"));
+  const oldTab = await f.request(list, "POST", { consent: true }, browser);
+  assert.equal(oldTab.status, 201); assert(!oldTab.headers.has("set-cookie"));
+  f.advance(29 * 86400000);
+  assert.equal((await f.request(path + "/messages", "POST", { text: "Обновление" }, browser)).status, 200);
+  assert.equal((await f.request(session, "GET", undefined, browser)).json.conversation.id, id);
+  f.advance(86400000 + 1);
+  assert.equal((await f.request(session, "GET", undefined, browser)).json.conversation, null);
+  assert.equal((await f.request(path, "GET", undefined, browser)).status, 404);
+  assert.equal((await f.request(path, "GET", undefined, bearer)).status, 200);
+});
+
 test("visitor config does not substitute the private routing address for a hidden public address", async t => {
   const f = await fixture(t);
   f.data.settings.email = "";
@@ -119,6 +193,37 @@ test("a retried email form stays a single saved callback even if a specialist co
   const stored = await fs.readFile(path.join(f.assistant.dataDir, "conversations.json"), "utf8");
   assert(!stored.includes(form.clientRequestId)); assert(!stored.includes(receipt.token));
   assert(!again.text.includes("requestHash")); assert(!again.text.includes("mailAccepted"));
+});
+
+test("a retried first live question remains private, sends one notification and cannot resurrect a forgotten chat", async t => {
+  const f = await fixture(t), entry = "/api/assistant/conversations", modern = { "x-chat-session": "1" };
+  const presence = "/api/admin/assistant/presence", session = "/api/assistant/session";
+  await f.request(presence, "POST", {online: true}, f.admin);
+  const input = { locale: "ru", intent: "specialist", name: "Геолог", text: "Уточните метод", consent: true,
+    contactMode: "chat", clientRequestId: require("node:crypto").randomUUID() };
+  const first = await f.request(entry, "POST", input, modern);
+  assert.equal(first.status, 201);
+  const id = first.json.id;
+  assert.equal(first.json.conversation.status, "waiting");
+  await f.request(presence, "POST", {online: false}, f.admin);
+  const afterLoss = await f.request(entry, "POST", input, modern);
+  assert.equal(afterLoss.status, 200);
+  assert.equal(afterLoss.json.id, id);
+  assert.equal(afterLoss.json.token, first.json.token);
+  assert.equal(f.notifications.length, 1);
+  const visitor = { ...modern, cookie: afterLoss.headers.get("set-cookie").split(";")[0] };
+  assert.equal((await f.request(session, "GET", undefined, visitor)).json.conversation.id, id);
+  const altered = await f.request(entry, "POST", { ...input, name: "Другой посетитель" }, modern);
+  assert.equal(altered.json.error, "contact_required");
+  assert(!altered.text.includes(id)); assert(!altered.headers.has("set-cookie"));
+  // The same nonce with different contact information identifies an independent question.
+  const unrelated = await f.request(entry, "POST", { ...input, email: "other@example.test" }, modern);
+  assert.equal(unrelated.status, 201);
+  assert.notEqual(unrelated.json.id, id);
+  await f.request(session + "/forget", "POST", {id}, visitor);
+  const replay = await f.request(entry, "POST", input, modern);
+  assert.equal(replay.status, 409); assert.equal(replay.json.error, "conversation_exists");
+  assert(!replay.headers.has("set-cookie")); assert(!replay.text.includes(first.json.token));
 });
 
 test("an existing chat can submit a separate email form without duplicate messages or repeated notifications", async t => {

@@ -3,6 +3,12 @@
 // These labels also seed the CMS. Published translations can override them.
 window.saelQuoteText = {
   ru: {
+    discuss: "Обсудить заявку со специалистом", openChat: "Открыть переписку по заявке",
+    shareNotice: "При нажатии специалист получит заявку, вложенное ТЗ, контакты и историю текущего чата. Готовое КП можно будет скачать в переписке.",
+    chatFailed: "Заявка принята. Чат пока не удалось открыть. Попробуйте ещё раз.",
+    chatMismatch: "У текущего диалога другой контакт. Начните новую беседу в чате и снова нажмите кнопку.",
+    chatLinked: "Заявка уже передана. Откройте переписку в браузере, из которого вы её начали.",
+    chatReady: "Заявка передана специалисту. Ответ появится в переписке.",
     title: "Запрос коммерческого предложения", analyses: "Исследования и объём работ",
     help: "Выберите анализы и укажите объём для каждой позиции. Если метод ещё не выбран, опишите задачу или приложите ТЗ.",
     find: "Поиск по названию или коду", searchHint: "Золото, Au-ICP21", all: "Все направления",
@@ -21,6 +27,12 @@ window.saelQuoteText = {
     accepted: "Заявка принята. Специалист SAEL свяжется с вами.", reference: "Номер заявки"
   },
   kg: {
+    discuss: "Өтүнмөнү адис менен талкуулоо", openChat: "Өтүнмө боюнча чатты ачуу",
+    shareNotice: "Басканда өтүнмө, тиркелген техникалык тапшырма, байланыш маалыматтары жана учурдагы чаттын тарыхы адиске берилет. Даяр коммерциялык сунушту чаттан жүктөй аласыз.",
+    chatFailed: "Өтүнмө кабыл алынды. Чатты ачуу мүмкүн болгон жок. Кайра аракет кылыңыз.",
+    chatMismatch: "Учурдагы чатта башка байланыш маалыматы бар. Жаңы чат баштап, баскычты кайра басыңыз.",
+    chatLinked: "Өтүнмө мурда берилген. Чатты ал башталган браузерден ачыңыз.",
+    chatReady: "Өтүнмө адиске берилди. Жооп чатта көрүнөт.",
     title: "Коммерциялык сунушка өтүнмө", analyses: "Изилдөөлөр жана иштин көлөмү",
     help: "Анализдерди тандап, ар бири үчүн көлөмүн көрсөтүңүз. Эгер ыкманы тандай элек болсоңуз, тапшырмаңызды жазыңыз же техникалык тапшырманы тиркеңиз.",
     find: "Аталышы же коду боюнча издөө", searchHint: "Алтын, Au-ICP21", all: "Бардык багыттар",
@@ -39,6 +51,12 @@ window.saelQuoteText = {
     accepted: "Өтүнмө кабыл алынды. SAEL адиси сиз менен байланышат.", reference: "Өтүнмөнүн номери"
   },
   en: {
+    discuss: "Discuss this request with a specialist", openChat: "Open the quotation conversation",
+    shareNotice: "Selecting this option shares your request, specifications, contact details and current chat history with the specialist. You can download the completed quotation in the chat.",
+    chatFailed: "Your request was received. The chat could not be opened. Please try again.",
+    chatMismatch: "The current chat has different contact details. Start a new conversation, then select this option again.",
+    chatLinked: "This request is already in a conversation. Open the chat in the browser where you started it.",
+    chatReady: "Your request has been shared with the specialist. Their reply will appear in the chat.",
     title: "Request a quotation", analyses: "Analyses and quantities",
     help: "Select analyses and enter the quantity for each. If you need help choosing a method, describe the task or attach your specifications.",
     find: "Search by name or code", searchHint: "Gold, Au-ICP21", all: "All categories",

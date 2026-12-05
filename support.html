@@ -7,9 +7,9 @@
   <meta name="referrer" content="no-referrer">
   <title>Поддержка клиентов · SAEL</title>
   <link rel="icon" href="/assets/sael-logo-mark.svg">
-  <link rel="stylesheet" href="/support/support.css?v=staff-prices-1">
+  <link rel="stylesheet" href="/support/support.css?v=quote-chat-1">
   <script defer src="/support/support-permissions.js?v=staff-prices-1"></script>
-  <script defer src="/support/support.js?v=staff-prices-1"></script>
+  <script defer src="/support/support.js?v=quote-chat-1"></script>
 </head>
 <body>
   <a class="skip" href="#main">Перейти к содержанию</a>
@@ -66,6 +66,9 @@
               <button type="button" class="text-btn" id="back-threads">← К обращениям</button>
               <header class="thread-head"><div><h2 id="thread-title" tabindex="-1"></h2><p id="thread-meta" class="muted"></p></div><div class="actions"><button type="button" class="primary" id="claim">Принять диалог</button><button type="button" id="close-thread">Завершить</button></div></header>
               <p id="contact" class="muted"></p>
+              <section id="thread-quotes" aria-labelledby="thread-quotes-title" hidden>
+                <h3 id="thread-quotes-title">Заявки на КП</h3><div id="thread-quote-list"></div>
+              </section>
               <div id="messages" role="log" aria-label="Сообщения" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
               <form method="post" id="reply-form"><label>Ответ клиенту<textarea required maxlength="1500" rows="3" name="text"></textarea></label><div class="reply-controls"><p id="reply-hint" class="muted"></p><button type="submit" class="primary">Отправить</button></div></form>
             </div>

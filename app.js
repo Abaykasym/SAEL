@@ -717,6 +717,40 @@ if (requestForm && window.saelCreateQuoteBuilder) {
   quoteBuilder = window.saelCreateQuoteBuilder({form: requestForm, entries: priceEntries, categories, language: () => locale, translate: t});
 }
 let previousAttempt = null;
+function offerQuoteDiscussion(reference, receipt) {
+  const panel = document.getElementById("quote-discussion");
+  if (!panel) return;
+  const button = panel.querySelector("button");
+  const note = panel.querySelector("p");
+  let opened = false;
+  panel.hidden = false;
+  button.disabled = false;
+  button.textContent = t("rfq.discuss");
+  note.textContent = t("rfq.shareNotice");
+  button.onclick = async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      if (!opened) {
+        const res = await fetch("/api/assistant/quote-discussion", {
+          method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reference, receipt, consent: true })
+        });
+        const result = await res.json();
+        if (!res.ok || !result.conversation) {
+          note.textContent = t(result.error === "quote_contact_conflict" ? "rfq.chatMismatch" :
+            result.error === "quote_link_conflict" ? "rfq.chatLinked" : "rfq.chatFailed");
+          return;
+        }
+        opened = true;
+        button.textContent = t("rfq.openChat");
+        note.textContent = t("rfq.chatReady");
+      }
+      window.dispatchEvent(new Event("sael:quote-discussion"));
+    } catch { note.textContent = t("rfq.chatFailed"); }
+    finally { button.disabled = false; }
+  };
+}
 requestForm?.addEventListener("submit", async function(event) {
   event.preventDefault();
   const submitButton = requestForm.querySelector('button[type="submit"]');
@@ -760,6 +794,9 @@ requestForm?.addEventListener("submit", async function(event) {
       if (result.reference) window.dispatchEvent(new Event("sael:quote-accepted"));
       requestForm.reset();
       quoteBuilder?.reset();
+      const discussion = document.getElementById("quote-discussion");
+      if (result.canDiscuss && result.reference && previousAttempt?.key) offerQuoteDiscussion(result.reference, previousAttempt.key);
+      else if (discussion) discussion.hidden = true;
       previousAttempt = null;
     } else {
       const errorKeys = {

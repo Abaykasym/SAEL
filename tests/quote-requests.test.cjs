@@ -172,7 +172,9 @@ test("multipart submission reaches private inbox, staff email, localized confirm
     deadline: "2027-03-05", language: "en", request_key: randomUUID() };
   const response = await app.submit(payload, true);
   assert.equal(response.status, 200);
-  const { reference } = await response.json();
+  const { reference, canDiscuss } = await response.json();
+  assert.equal(canDiscuss, true);
+  assert.match(response.headers.get("set-cookie"), /sael_quote_link_v1=[A-Za-z0-9_-]{43}; Path=\/api\/assistant\/quote-discussion; HttpOnly; SameSite=Strict; Max-Age=600/);
   assert.match(reference, /^SAEL-\d{8}-00001$/);
   const again = await app.submit(payload, true);
   assert.equal((await again.json()).reference, reference);
@@ -252,7 +254,8 @@ test("routing and outgoing proposal contacts are separate, private and persist a
   assert.deepEqual(saved.map(response=>response.status).sort(),[200,409]);
   assert.deepEqual((await createQuoteStore(app.dir).routing("old@example.invalid")).recipients,recipients);
   const receipt=await (await app.submit({research:"Ore"})).json();
-  assert.deepEqual(Object.keys(receipt).sort(),["ok","reference"]);
+  assert.deepEqual(Object.keys(receipt).sort(),["canDiscuss","ok","reference"]);
+  assert.equal(receipt.canDiscuss, false);
   const detail="/api/admin/quote-requests/"+receipt.reference;
   const workflowUrl=detail+"/workflow";
   const initial=(await get(detail)).request.workflow;

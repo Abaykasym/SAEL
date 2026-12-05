@@ -13,7 +13,8 @@ const PUBLIC_ROOT = fs.existsSync(path.join(ROOT, "public", "styles.css")) ? pat
 const ADMIN_DIR = fs.existsSync(path.join(PUBLIC_ROOT,"admin","index.html")) ? "admin/" : "";
 const SUPPORT_DIR = fs.existsSync(path.join(PUBLIC_ROOT, "support", "index.html")) ? "support/" : "";
 const { createCms } = require("./cms-server");
-const { QuoteError, quoteParameters, createQuoteStore, formatQuantity } = require("./quote-requests");
+const { QuoteError, quoteParameters, createQuoteStore, formatQuantity, quoteDownload } = require("./quote-requests");
+const { setHandoffCookie } = require("./quote-discussions");
 const cms = createCms({root:ROOT,publicRoot:PUBLIC_ROOT,seed:JSON.parse(fs.readFileSync(path.join(ROOT,"cms-seed.json"),"utf8"))});
 const quoteStore = createQuoteStore(cms.dataDir);
 const { createAssistant } = require("./assistant-server");
@@ -24,7 +25,7 @@ const { createAnswerer } = require("./assistant-ai");
 const { createPublicPages } = require("./public-pages");
 const templatesDir = path.join(ROOT,"templates");
 const handlePublicPage = createPublicPages(fs.existsSync(templatesDir) ? templatesDir : PUBLIC_ROOT, cms.readSnapshot);
-const assistant = createAssistant({root:ROOT,getContent:cms.readSnapshot,authorizeAdmin:cms.authorizeAdmin,filterLivePresence:cms.filterLivePresence,answer:createAnswerer({root:ROOT}),aiConfigured:()=>!!process.env.OPENAI_API_KEY,notify:notifyAssistantHandoff});
+const assistant = createAssistant({root:ROOT,quoteStore,getContent:cms.readSnapshot,authorizeAdmin:cms.authorizeAdmin,filterLivePresence:cms.filterLivePresence,answer:createAnswerer({root:ROOT}),aiConfigured:()=>!!process.env.OPENAI_API_KEY,notify:notifyAssistantHandoff});
 const PORT = Number(process.env.PORT || 8020);
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 1024 * 1024;
@@ -398,7 +399,9 @@ async function handleQuoteRequest(req, res) {
     const content = fields.quote_items ? (await cms.getContent()).content : null;
     const normalized = validateRequest(fields, upload, content);
     const { reference, created } = await quoteStore.accept(normalized, upload, fields.request_key);
-    sendJson(res, 200, { ok: true, reference });
+    const canDiscuss = !!(fields.request_key && (content?.assistant?.specialistEnabled ?? content?.assistant?.enabled));
+    if (canDiscuss) setHandoffCookie(req, res);
+    sendJson(res, 200, { ok: true, reference, canDiscuss });
     if (created) {
       let delivery = "sent";
       let recipients = [], rejected = [];
@@ -448,13 +451,7 @@ async function handleAdminQuoteRequest(req, res, pathname) {
     const match = pathname.match(/^\/api\/admin\/quote-requests\/([^/]+)(\/attachment)?$/);
     if (!match) throw new QuoteError(404, "quote_not_found");
     if (match[2]) {
-      const file = await quoteStore.download(match[1]);
-      res.setHeader("Content-Type", "application/octet-stream");
-      const ascii = file.filename.replace(/[^a-zA-Z0-9._ -]/g, "_");
-      const extended = ascii !== file.filename ? "; filename*=UTF-8''" + encodeURIComponent(file.filename) : "";
-      res.setHeader("Content-Disposition", 'attachment; filename="' + ascii + '"' + extended);
-      res.setHeader("Content-Length", file.data.length);
-      res.end(file.data);
+      quoteDownload(res, await quoteStore.download(match[1]));
     } else {
       sendJson(res, 200, { request: await quoteStore.detail(match[1]) });
     }

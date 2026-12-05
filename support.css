@@ -97,6 +97,21 @@ form{display:grid;gap:1rem}
 .price-translation legend{padding-inline:.35rem;font-weight:650}
 #reload-prices{margin-top:.5rem}
 @media(max-width:760px){.price-desk{grid-template-columns:minmax(0,1fr)}#price-list{max-height:215px}}
+#thread-quotes{border-block:1px solid var(--line);margin-block:.85rem;padding-block:.8rem}
+#thread-quotes h3{font-size:1.05rem}
+.quote-card,.quote-detail,.quote-data,.proposal-form{display:grid;gap:.65rem;min-width:0}
+.quote-card{margin-top:.6rem;padding:.75rem;border:1px solid var(--line);border-radius:.45rem}
+.quote-card h4,.quote-card h5,.quote-card p,.quote-card ul,.quote-fields,.quote-fields dd{margin:0}
+.quote-card h4,.quote-card h5{font-size:1rem}
+.quote-card button{justify-self:start}
+.quote-card p:empty{display:none}
+.quote-card ul{padding-left:1.25rem}
+.quote-card a,.message a,.quote-fields dd,.thread-quotes{overflow-wrap:anywhere}
+.quote-fields{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.35rem .8rem}
+.quote-fields dt{color:var(--muted)}
+.quote-fields dd{white-space:pre-line}
+.proposal-form{border-top:1px solid var(--line);padding-top:.65rem}
+@media(max-width:560px){.quote-fields{grid-template-columns:minmax(0,1fr);gap:.15rem}.quote-fields dd{margin-bottom:.35rem}}
 #profile-form{max-width:500px;margin-top:1rem}
 #profile-form button{justify-self:start}
 @media(max-width:760px){.wrap{width:calc(100% - 1.5rem)}.top-inner{min-height:64px}main{padding-top:1.2rem}.desk{grid-template-columns:1fr}.conversation{display:none}.desk.detail .conversation{display:block}.desk.detail .thread-list{display:none}#back-threads{display:block;margin-bottom:.7rem}.presence{align-items:flex-start;flex-wrap:wrap}.thread-list,.conversation,.content{padding:1rem}#threads{max-height:none}#messages{max-height:50dvh}#navigation{gap:0}#navigation button{padding:.55rem .55rem}#account{font-size:.82rem;gap:.35rem}#display-name{max-width:17ch}.brand small{max-width:12ch}.reply-controls{flex-wrap:wrap}.actions button{min-height:44px}}
