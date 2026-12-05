@@ -198,6 +198,58 @@ test("only one of two connected specialists claims each live request, another ca
   assert.equal(f.calls.length, 0);
 });
 
+test("support users receive only shared conversations, identify replies by name and receive visitor event IDs", async t => {
+  const f = await fixture(t, {
+    authorizeAdmin: async req => {
+      const id = req.headers["x-support-id"];
+      if (!id) throw Object.assign(new Error("unauthorized"), { status: 401, code: "unauthorized" });
+      return { id, role: "support", username: "manager" + id, fullName: id === "1" ? "Акыл Беков" : "manager2" };
+    }
+  });
+  const operator = { "x-support-id": "1" }, colleague = { "x-support-id": "2" };
+  const inbox = "/api/support/assistant/conversations", presence = "/api/support/assistant/presence";
+  const privateChat = await f.create();
+  assert.equal((await f.request("/api/admin/assistant/conversations", "GET", undefined, operator)).status, 403);
+  assert.equal((await f.request(inbox)).status, 401);
+  assert.equal((await f.request(inbox + "/" + privateChat.id, "GET", undefined, operator)).status, 404);
+  await f.request(presence, "POST", { online: true, client: "operator-tab" }, operator);
+  await f.request(presence, "POST", { online: true, client: "colleague-tab" }, colleague);
+  // Once-a-minute background timer throttling must not disconnect a willing operator.
+  f.advance(85000);
+  assert.equal((await f.request("/api/assistant/config")).json.onlineCount, 2);
+  const start = await f.request("/api/assistant/conversations", "POST", {
+    intent: "specialist", name: "Клиент", consent: true, text: "Уточните условия"
+  });
+  const visitorUrl = "/api/assistant/conversations/" + start.json.id;
+  const visitorToken = { "x-chat-token": start.json.token };
+  const chat = inbox + "/" + start.json.id;
+  const list = () => f.request(inbox, "GET", undefined, operator);
+  const first = (await list()).json.conversations[0];
+  assert.equal(first.lastVisitorId, start.json.conversation.messages[0].id);
+  assert.equal(first.lastVisitorAt, start.json.conversation.messages[0].createdAt);
+  assert.equal(first.lastMessage.actor, "system");
+  await f.request(visitorUrl + "/messages", "POST", { text: "Уточнение" }, visitorToken);
+  const next = (await list()).json.conversations[0];
+  assert.notEqual(next.lastVisitorId, first.lastVisitorId);
+  assert.equal((await f.request(chat + "/claim", "POST", {}, operator)).status, 200);
+  assert.equal((await f.request(chat + "/claim", "POST", {}, colleague)).status, 409);
+  assert.equal((await f.request(chat + "/close", "POST", {}, colleague)).status, 409);
+  assert.equal((await f.request(chat + "/messages", "POST", { text: "Здравствуйте" }, operator)).status, 200);
+  const reply = await f.request(visitorUrl, "GET", undefined, visitorToken);
+  assert.equal(reply.json.conversation.messages.at(-1).staffName, "Акыл Беков");
+  assert(!reply.text.includes("manager1"));
+  assert.equal((await list()).json.conversations[0].lastVisitorId, next.lastVisitorId);
+  // After disconnection, the new owner's login cannot become a public message label.
+  await f.request(presence, "POST", { online: false, client: "operator-tab" }, operator);
+  await f.request(chat + "/claim", "POST", {}, colleague);
+  await f.request(chat + "/messages", "POST", { text: "Продолжим" }, colleague);
+  const takeover = await f.request(visitorUrl, "GET", undefined, visitorToken);
+  assert.equal(takeover.json.conversation.messages.at(-1).staffName, "");
+  assert(!takeover.text.includes("manager2"));
+  f.advance(70000);
+  assert.equal((await f.request("/api/assistant/config")).json.onlineCount, 0);
+});
+
 test("an abandoned partial lock from a crashed process is recovered", async t => {
   const f = await fixture(t), one = await f.create(), lock = path.join(f.assistant.dataDir, ".write-lock");
   await fs.writeFile(lock, "{partial"); const old = new Date(Date.now() - 180000); await fs.utimes(lock, old, old);

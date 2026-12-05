@@ -12,6 +12,8 @@ New-Item -ItemType Directory -Path (Join-Path $publicRoot 'admin') -Force | Out-
 $privateFiles = @('server.js','site-assets.js','site-seo.js','site-routes.js','public-pages.js','legacy-urls.js','quote-requests.js','cms-server.js','cms-setup.js','cms-reset-password.js','cms-seed.json','assistant-server.js','assistant-ai.js','assistant-knowledge.js','assistant-config.js','package.json','package-lock.json','.env.example','README.md','DEPLOY_PLESK.md','RELEASE_CHECK.md','ADMIN_GUIDE.md','ASSISTANT_GUIDE.md')
 $publicFiles = @('analytics.js','site-routes.js','styles.css','about.css','service-details.css','cms-public.css','app.js','quote-builder.js','about-content.js','service-content.js','price-translations.js','cms-client.js','assistant-client.js','assistant.css')
 foreach ($file in $privateFiles) { Copy-Item -LiteralPath (Join-Path $sourceRoot $file) -Destination (Join-Path $appRoot $file) }
+$privateScripts = New-Item -ItemType Directory -Path (Join-Path $appRoot 'scripts') -Force
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'scripts/check-mail.cjs') -Destination $privateScripts.FullName
 $templateRoot = Join-Path $appRoot 'templates'
 New-Item -ItemType Directory -Path $templateRoot -Force | Out-Null
 foreach ($file in @('index.html','about.html','service.html','page.html')) { Copy-Item -LiteralPath (Join-Path $sourceRoot $file) -Destination (Join-Path $templateRoot $file) }
@@ -19,6 +21,10 @@ foreach ($file in $publicFiles) { Copy-Item -LiteralPath (Join-Path $sourceRoot 
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'admin.html') -Destination (Join-Path $publicRoot 'admin/index.html')
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'admin.css') -Destination (Join-Path $publicRoot 'admin/admin.css')
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'admin.js') -Destination (Join-Path $publicRoot 'admin/admin.js')
+$supportRoot = Join-Path $publicRoot 'support'
+New-Item -ItemType Directory -Path $supportRoot -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $sourceRoot 'support.html') -Destination (Join-Path $supportRoot 'index.html')
+foreach ($file in @('support.js','support.css','support-notifications.js')) { Copy-Item -LiteralPath (Join-Path $sourceRoot $file) -Destination $supportRoot }
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'assets') -Destination $publicRoot -Recurse
 Copy-Item -LiteralPath (Join-Path $sourceRoot 'tests') -Destination $appRoot -Recurse
 Add-Type -AssemblyName System.IO.Compression.FileSystem

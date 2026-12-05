@@ -11,6 +11,7 @@ const ROOT = __dirname;
 require("dotenv").config({ path: path.join(ROOT, ".env") });
 const PUBLIC_ROOT = fs.existsSync(path.join(ROOT, "public", "styles.css")) ? path.join(ROOT, "public") : ROOT;
 const ADMIN_DIR = fs.existsSync(path.join(PUBLIC_ROOT,"admin","index.html")) ? "admin/" : "";
+const SUPPORT_DIR = fs.existsSync(path.join(PUBLIC_ROOT, "support", "index.html")) ? "support/" : "";
 const { createCms } = require("./cms-server");
 const { QuoteError, quoteParameters, createQuoteStore, formatQuantity } = require("./quote-requests");
 const cms = createCms({root:ROOT,publicRoot:PUBLIC_ROOT,seed:JSON.parse(fs.readFileSync(path.join(ROOT,"cms-seed.json"),"utf8"))});
@@ -51,6 +52,11 @@ const PUBLIC_FILES = new Map([
   ["/admin/", [ADMIN_DIR ? "admin/index.html" : "admin.html", "text/html; charset=utf-8"]],
   ["/admin/admin.css", [ADMIN_DIR+"admin.css", "text/css; charset=utf-8"]],
   ["/admin/admin.js", [ADMIN_DIR+"admin.js", "text/javascript; charset=utf-8"]],
+  ["/support", [SUPPORT_DIR ? "support/index.html" : "support.html", "text/html; charset=utf-8"]],
+  ["/support/", [SUPPORT_DIR ? "support/index.html" : "support.html", "text/html; charset=utf-8"]],
+  ["/support/support.css", [SUPPORT_DIR + "support.css", "text/css; charset=utf-8"]],
+  ["/support/support.js", [SUPPORT_DIR + "support.js", "text/javascript; charset=utf-8"]],
+  ["/support/support-notifications.js", [SUPPORT_DIR + "support-notifications.js", "text/javascript; charset=utf-8"]],
   ["/assets/sael-logo-full.png", ["assets/sael-logo-full.png", "image/png"]],
   ["/assets/sael-logo-mark.png", ["assets/sael-logo-mark.png", "image/png"]],
   ["/assets/sael-logo-full.svg", ["assets/sael-logo-full.svg", "image/svg+xml"]],
@@ -360,7 +366,7 @@ async function notifyAssistantHandoff({conversation,contact,content}) {
   const origin=process.env.PUBLIC_ORIGIN||process.env.CMS_PUBLIC_ORIGIN||"";
   const transcript=(conversation.messages||[]).slice(-30).map(message=>`${message.actor||message.role}: ${message.text}`).join("\n\n");
   try {
-    await transporter.sendMail({from:mail.from,to:recipient,...(contact.email?{replyTo:{name:contact.name,address:contact.email}}:{}),subject:"Обращение из помощника SAEL — "+String(contact.name||"Посетитель").replace(/[\r\n]/g," ").slice(0,80),text:["Посетитель попросил связаться с сотрудником SAEL и согласился передать контакты и диалог.",`Имя: ${contact.name}`,`Email: ${contact.email||"—"}`,`Телефон: ${contact.phone||"—"}`,`Статус: ${conversation.status}`,origin?`Панель сотрудника: ${origin}/admin/`:"Диалог доступен в панели сайта /admin/ → Диалоги.","",transcript].join("\n")});
+    await transporter.sendMail({from:mail.from,to:recipient,...(contact.email?{replyTo:{name:contact.name,address:contact.email}}:{}),subject:"Обращение из помощника SAEL — "+String(contact.name||"Посетитель").replace(/[\r\n]/g," ").slice(0,80),text:["Посетитель попросил связаться с сотрудником SAEL и согласился передать контакты и диалог.",`Имя: ${contact.name}`,`Email: ${contact.email||"—"}`,`Телефон: ${contact.phone||"—"}`,`Статус: ${conversation.status}`,origin?`Кабинет службы поддержки: ${origin}/support\nПанель администратора: ${origin}/admin/`:"Кабинет службы поддержки сайта: /support. Админка: /admin/ → Диалоги.","",transcript].join("\n")});
     return {sent:true};
   } catch { console.error("assistant_handoff_notification_failed"); return {sent:false}; }
 }
@@ -466,7 +472,7 @@ function serveStatic(req, res, pathname) {
     }
     res.statusCode = 200;
     res.setHeader("Content-Type", type);
-    res.setHeader("Cache-Control", pathname.startsWith("/admin") ? "no-store" : /\.(html|js|css)$/.test(filename) ? "no-cache" : "public, max-age=300");
+    res.setHeader("Cache-Control", pathname.startsWith("/admin") || pathname.startsWith("/support") ? "no-store" : /\.(html|js|css)$/.test(filename) ? "no-cache" : "public, max-age=300");
     res.setHeader("Content-Length", content.length);
     if (req.method === "HEAD") res.end();
     else res.end(content);
@@ -482,7 +488,7 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 400, { error: "invalid_url" });
     return;
   }
-  if (pathname === "/admin" || pathname.startsWith("/admin/") || pathname.startsWith("/api/admin")) {
+  if (/^\/(?:api\/)?(?:admin|support)(?:\/|$)/.test(pathname)) {
     res.setHeader("X-Robots-Tag","noindex, nofollow, noarchive");
     res.setHeader("Cache-Control","no-store");
   }

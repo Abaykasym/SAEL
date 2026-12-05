@@ -6,15 +6,15 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="color-scheme" content="light">
   <title>Управление сайтом — SAEL</title>
-  <link rel="stylesheet" href="/admin/admin.css?v=quote-inbox">
-  <script defer src="/admin/admin.js?v=quote-inbox"></script>
+  <link rel="stylesheet" href="/admin/admin.css?v=support-1">
+  <script defer src="/admin/admin.js?v=support-1"></script>
 </head>
 <body>
   <a class="skip-link" href="#workspace">Перейти к содержимому</a>
   <div id="boot-screen" class="boot-screen"><span class="brand-mark"><img src="/assets/sael-logo-mark.svg" alt="SAEL"></span><p>Загружаем панель управления…</p></div>
   <main id="auth-screen" class="auth-screen" hidden>
     <section class="auth-story" aria-label="SAEL"><a class="auth-brand" href="/" target="_blank" rel="noopener"><span class="brand-mark"><img src="/assets/sael-logo-mark.svg" alt="SAEL"></span><span>Лаборатория точных данных</span></a><div><p class="eyebrow">САЙТ В ВАШИХ РУКАХ</p><h1>Содержание.<br>Структура.<br><em>Полный контроль.</em></h1><p>Редактируйте страницы, услуги и прайс. Обновляйте документы и публикуйте материалы на трёх языках.</p></div><small>SAEL · Панель управления сайтом</small></section>
-    <section class="auth-form-panel"><div class="auth-card"><p class="eyebrow">ДОБРО ПОЖАЛОВАТЬ</p><h2 id="auth-title">Вход в панель</h2><p id="auth-description" class="muted">Введите данные администратора сайта.</p><form id="auth-form"><label id="setup-token-wrap" hidden>Код первоначальной настройки<input id="setup-token" name="token" type="password" autocomplete="off" minlength="32"><small>Код задаётся в закрытой переменной CMS_SETUP_TOKEN на сервере.</small></label><label>Email или логин<input id="auth-username" name="username" autocomplete="username" required maxlength="80" autofocus></label><label>Пароль<input id="auth-password" name="password" type="password" autocomplete="current-password" required></label><label id="auth-code-wrap">Код двухэтапной проверки (если включена)<input id="auth-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></label><p id="setup-password-hint" class="field-hint" hidden>Не менее 12 символов. Используйте отдельный пароль для панели.</p><button id="auth-submit" class="button primary" type="submit">Войти <span aria-hidden="true">→</span></button><p id="auth-error" class="form-message error" role="alert" hidden></p></form><a class="back-site" href="/" target="_blank" rel="noopener">↗ Открыть сайт</a></div></section>
+    <section class="auth-form-panel"><div class="auth-card"><p class="eyebrow">ДОБРО ПОЖАЛОВАТЬ</p><h2 id="auth-title">Вход в панель</h2><p id="auth-description" class="muted">Введите данные администратора сайта.</p><form id="auth-form"><label id="setup-token-wrap" hidden>Код первоначальной настройки<input id="setup-token" name="token" type="password" autocomplete="off" minlength="32"><small>Код задаётся в закрытой переменной CMS_SETUP_TOKEN на сервере.</small></label><label>Email или логин<input id="auth-username" name="username" autocomplete="username" required maxlength="80" autofocus></label><label>Пароль<input id="auth-password" name="password" type="password" autocomplete="current-password" required></label><label id="auth-code-wrap">Код двухэтапной проверки (если включена)<input id="auth-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></label><p id="setup-password-hint" class="field-hint" hidden>Не менее 12 символов. Используйте отдельный пароль для панели.</p><button id="auth-submit" class="button primary" type="submit">Войти <span aria-hidden="true">→</span></button><p id="auth-error" class="form-message error" role="alert" hidden></p></form><p><a class="back-site" href="/support">Вход для службы поддержки</a></p><a class="back-site" href="/" target="_blank" rel="noopener">↗ Открыть сайт</a></div></section>
   </main>
   <div id="admin-app" class="admin-app" hidden>
     <button id="sidebar-shade" class="sidebar-shade" aria-label="Закрыть навигацию" hidden></button>
@@ -25,6 +25,18 @@
   <dialog id="media-dialog" class="media-dialog"><div class="dialog-header"><div><p class="eyebrow">МЕДИАТЕКА</p><h2>Выберите файл</h2></div><button class="icon-button" type="button" data-close-dialog="media-dialog" aria-label="Закрыть медиатеку">×</button></div><div class="dialog-content"><div id="media-dialog-content"></div></div></dialog>
   <dialog id="account-dialog" class="account-dialog"><div class="dialog-header"><div><p class="eyebrow">БЕЗОПАСНОСТЬ</p><h2>Настройки доступа</h2></div><button class="icon-button" type="button" data-close-dialog="account-dialog" aria-label="Закрыть настройки">×</button></div><form id="password-form" class="dialog-content"><p class="muted">После смены пароля потребуется войти заново на всех устройствах.</p><label>Текущий пароль<input type="password" name="currentPassword" autocomplete="current-password" required></label><label>Новый пароль<input type="password" name="newPassword" autocomplete="new-password" minlength="12" required><small>Не менее 12 символов.</small></label><label>Повторите новый пароль<input type="password" name="repeatPassword" autocomplete="new-password" minlength="12" required></label><p id="password-message" class="form-message" role="status" hidden></p><div class="dialog-actions"><button type="submit" class="button primary">Изменить пароль</button><button id="logout-button" type="button" class="button danger-quiet">Выйти из панели</button></div></form><section id="totp-section" class="dialog-content security-panel"></section></dialog>
   <dialog id="conflict-dialog" class="account-dialog"><div class="dialog-header"><h2>На сервере есть более новая версия</h2><button class="icon-button" type="button" data-close-dialog="conflict-dialog" aria-label="Закрыть сообщение">×</button></div><div class="dialog-content"><p>Другой администратор уже сохранил изменения. Ваша работа остаётся в этом окне. Скачайте свою копию перед загрузкой актуальной версии.</p><div class="dialog-actions"><button type="button" class="button" data-action="export">Скачать мою копию</button><button type="button" class="button primary" data-action="reload-server">Загрузить версию с сервера</button></div></div></dialog>
+  <dialog id="support-invitation" class="account-dialog" aria-labelledby="support-invitation-title">
+    <div class="dialog-header">
+      <h2 id="support-invitation-title">Приглашение сотрудника</h2>
+      <button type="button" class="icon-button" data-close-dialog="support-invitation" aria-label="Закрыть приглашение">×</button>
+    </div>
+    <div class="dialog-content">
+      <p id="support-invitation-note"></p>
+      <label>Одноразовая ссылка<input id="support-invitation-link" type="text" readonly autocomplete="off" spellcheck="false"></label>
+      <p class="muted">Передайте ссылку лично сотруднику. По ней он укажет ФИО, email и задаст пароль.</p>
+      <div class="dialog-actions"><button type="button" class="button primary" data-action="support-copy">Скопировать ссылку</button><button type="button" class="button" data-close-dialog="support-invitation">Закрыть</button></div>
+    </div>
+  </dialog>
   <dialog id="user-editor-dialog" class="account-dialog" aria-labelledby="user-editor-title">
     <div class="dialog-header">
       <h2 id="user-editor-title">Добавить пользователя</h2>

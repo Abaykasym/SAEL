@@ -602,10 +602,10 @@
     const workspace = $("#users-workspace");
     if (!workspace || !isAdmin()) return;
     try {
-      const {users}=await api("/api/admin/users");
+      const [{users}, {accounts}]=await Promise.all([api("/api/admin/users"), api("/api/admin/support/accounts")]);
       if ($("#users-workspace")!==workspace || !isAdmin()) return;
       state.users=users;
-      workspace.innerHTML=usersView(users);
+      workspace.innerHTML=usersView(users.filter(user=>user.role!=="support")) + supportAccountsView(accounts);
     } catch(error) {
       if ($("#users-workspace")===workspace) {
         workspace.innerHTML='<p class="form-message error">'+esc(error.message)+'</p><button type="button" class="button" data-action="users-refresh">Повторить</button>';
@@ -620,6 +620,53 @@
     }).join("");
     return '<section class="panel"><div class="toolbar"><div><h2>Учётные записи</h2><p class="muted">Менеджер ИИ-помощника редактирует базу знаний и отвечает клиентам в диалогах.</p></div><button type="button" class="button primary" data-action="users-new">＋ Добавить пользователя</button></div><ul class="admin-users-list">'+rows+'</ul></section>';
   }
+  function supportAccountsView(accounts) {
+    const statuses = {
+      available:"Готов к приглашению", pending:"Ожидает активации", expired:"Нужно новое приглашение",
+      active:"Работает", disabled:"Доступ отключён", conflict:"Логин занят существующим пользователем"
+    };
+    const rows = accounts.map(account=>{
+      const login = esc(account.username);
+      const actions = [];
+      if (["available","pending","expired"].includes(account.state)) {
+        const label = account.state==="pending" ? "Заменить приглашение" : "Выдать приглашение";
+        actions.push('<button type="button" class="button small" data-action="support-invite" data-username="'+login+'" data-state="'+esc(account.state)+'">'+label+'</button>');
+      }
+      if (account.id && account.state!=="conflict") {
+        const disabled = account.state==="disabled";
+        actions.push('<button type="button" class="button small" data-action="support-access" data-id="'+esc(account.id)+'" data-disable="'+!disabled+'">'+(disabled?"Включить доступ":"Отключить доступ")+'</button>');
+      }
+      const profile = [account.fullName, account.email].filter(Boolean).map(esc).join(" · ");
+      return '<li class="admin-user-row"><div class="admin-user-name"><strong>'+login+'</strong><small>'+profile+'</small></div><span>'+esc(statuses[account.state] || account.state)+'</span><div class="toolbar-right">'+actions.join(" ")+'</div></li>';
+    });
+    return '<section class="panel"><h2>Служба поддержки</h2><p>Сотрудники отвечают посетителям и редактируют вопросы и ответы. Вход в <a href="/support" target="_blank" rel="noopener">кабинет поддержки</a>.</p><ul class="admin-users-list">'+rows.join("")+'</ul></section>';
+  }
+
+  async function supportInvite(button) {
+    if (button.dataset.state==="pending" && !confirm("Заменить ранее выданную ссылку? Сотруднику понадобится новое приглашение.")) return;
+    button.disabled=true;
+    try {
+      const result=await api("/api/admin/support/invitations",{method:"POST",body:{username:button.dataset.username}});
+      const link=new URL("/support",location.origin);
+      link.hash=new URLSearchParams({activate:result.token,username:result.username}).toString();
+      $("#support-invitation-note").textContent="Вход для "+result.username+". Ссылка действует до "+new Date(result.expiresAt).toLocaleString("ru-RU")+".";
+      $("#support-invitation-link").value=link.href;
+      $("#support-invitation").showModal();
+      await loadUsers();
+    } finally { button.disabled=false; }
+  }
+
+  async function supportAccess(button) {
+    const disabled=button.dataset.disable==="true";
+    if (disabled && !confirm("Отключить доступ этого сотрудника к кабинету?")) return;
+    button.disabled=true;
+    try {
+      await api("/api/admin/users/"+encodeURIComponent(button.dataset.id),{method:"PATCH",body:{disabled}});
+      await loadUsers();
+      toast(disabled?"Доступ отключён.":"Доступ включён.");
+    } finally { button.disabled=false; }
+  }
+
   function openUserEditor(id) {
     if (!isAdmin()) return;
     const user=id?state.users?.find(entry=>entry.id===id):null;
@@ -868,6 +915,14 @@
     if(action==="users-new")return openUserEditor();
     if(action==="users-edit")return openUserEditor(button.dataset.id);
     if(action==="users-refresh")return loadUsers();
+    if(action==="support-invite" && isAdmin())return supportInvite(button);
+    if(action==="support-access" && isAdmin())return supportAccess(button);
+    if(action==="support-copy" && isAdmin()){
+      const link=$("#support-invitation-link");
+      try { await navigator.clipboard.writeText(link.value);toast("Ссылка скопирована."); }
+      catch { link.select();toast("Ссылка выделена. Скопируйте её вручную."); }
+      return;
+    }
     if(action==="assistant-refresh-config")return refreshAssistantConfig();
     if(action==="operator-refresh")return refreshInbox(state.inboxEpoch);
     if(action==="operator-select")return selectConversation(button.dataset.id);
@@ -1022,6 +1077,7 @@
     if(event.target.id==="user-form"){event.preventDefault();saveUser(event.target);}
   });
   $("#user-editor-dialog").addEventListener("close",()=>$("#user-form").reset());
+  $("#support-invitation").addEventListener("close",()=>{$("#support-invitation-link").value="";});
   document.addEventListener("visibilitychange",()=>{if(state.view!=="assistantInbox")return;if(document.visibilityState==="hidden")stopOperatorRuntime(true);else startOperatorRuntime();});
   window.addEventListener("pagehide",()=>stopOperatorRuntime(false,{keepalive:true}));
   $("#sidebar-toggle").addEventListener("click",()=>{const open=!document.body.classList.contains("sidebar-open");document.body.classList.toggle("sidebar-open",open);$("#sidebar-shade").hidden=!open;$("#sidebar-toggle").setAttribute("aria-expanded",String(open));$(".admin-main").inert=open;if(open)$("#admin-sidebar a")?.focus();});

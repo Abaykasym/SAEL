@@ -10,6 +10,8 @@ const ID = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const MAX_MESSAGES = 80;
 const BODY_LIMIT = 8192;
 const PRESENCE_MS = 75000;
+// Browsers can schedule timers in a background support tab only once per minute.
+const SUPPORT_PRESENCE_MS = 150000;
 const WAIT_MS = 120000;
 const RETENTION_DAYS = Math.min(365, Math.max(1, Number(process.env.ASSISTANT_RETENTION_DAYS) || 30));
 const MESSAGES = {
@@ -35,6 +37,11 @@ function hash(value) { return crypto.createHash("sha256").update(value).digest("
 function equal(a, b) { const aa = Buffer.from(String(a)), bb = Buffer.from(String(b)); return aa.length === bb.length && crypto.timingSafeEqual(aa, bb); }
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
 function plain(value, max) { return String(value || "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim().slice(0, max); }
+function staffDisplayName(user) {
+  const name = plain(user.fullName, 120).replace(/\s+/g, " ");
+  if (!name || name.includes("@") || name.toLowerCase() === String(user.username || "").toLowerCase()) return "";
+  return name;
+}
 function locale(value) { return ["ru", "kg", "en"].includes(value) ? value : "ru"; }
 function translated(value, fallback, max = 1500) { return Object.fromEntries(["ru", "kg", "en"].map(lang => [lang, plain(typeof value === "string" ? value : value?.[lang] || fallback[lang], max)])); }
 function sourceUrl(value) {
@@ -175,6 +182,9 @@ function createAssistant(options) {
     if (summary) {
       result.messageCount = conversation.messages.length;
       result.lastMessage = result.messageCount ? sharedMessage(conversation.messages.at(-1)) : null;
+      const visitorMessage = conversation.messages.findLast(message => message.actor === "user");
+      result.lastVisitorId = visitorMessage?.id || null;
+      result.lastVisitorAt = visitorMessage?.createdAt || null;
     } else result.messages = conversation.messages.map(sharedMessage);
     if (admin) { result.assignedTo = conversation.assignedTo || null; result.assignedName = conversation.assignedName || ""; result.notificationSent = !!conversation.notificationSent; }
     return result;
@@ -242,11 +252,12 @@ function createAssistant(options) {
       return clone(current);
     });
   }
-  async function admin(req, write) {
+  async function operator(req, write, supportPortal) {
     if (typeof options.authorizeAdmin !== "function") fail(401, "unauthorized");
     const value = await options.authorizeAdmin(req, write), user = value?.user || value;
     if (!user?.id) fail(401, "unauthorized");
-    if (!["admin", "assistant_manager"].includes(user.role)) fail(403, "forbidden_role");
+    const allowed = supportPortal ? user.role === "support" : ["admin", "assistant_manager"].includes(user.role);
+    if (!allowed) fail(403, "forbidden_role");
     return user;
   }
   function visibleToOperator(conversation, user) {
@@ -258,8 +269,10 @@ function createAssistant(options) {
     return conversation;
   }
   async function handle(req, res, pathname) {
-    const publicPath = pathname.startsWith("/api/assistant/"), adminPath = pathname.startsWith("/api/admin/assistant/");
-    if (!publicPath && !adminPath) return false;
+    const publicPath = pathname.startsWith("/api/assistant/");
+    const supportPortal = pathname.startsWith("/api/support/assistant/");
+    const operatorPath = supportPortal || pathname.startsWith("/api/admin/assistant/");
+    if (!publicPath && !operatorPath) return false;
     try {
       await ready;
       if (publicPath) rate("read:" + ip(req), 240, 60000);
@@ -333,22 +346,24 @@ function createAssistant(options) {
           json(res, 200, { conversation: view(conversation, available), notificationSent }); return true;
         }
       }
-      if (adminPath) {
-        const user = await admin(req, !["GET", "HEAD"].includes(req.method));
-        if (pathname === "/api/admin/assistant/presence") {
+      if (operatorPath) {
+        const user = await operator(req, !["GET", "HEAD"].includes(req.method), supportPortal);
+        const route = pathname.slice(supportPortal ? "/api/support/assistant/".length : "/api/admin/assistant/".length);
+        if (route === "presence") {
           if (req.method === "POST") {
             const input = await body(req); if (typeof input.online !== "boolean") fail(400, "invalid_request");
             const client = input.client ?? "legacy";
             if (typeof client !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(client)) fail(400, "invalid_request");
             await serialized(async () => {
               const list = (await presence()).filter(item => item.id !== user.id || (item.client || "legacy") !== client);
-              if (input.online) list.push({ id: user.id, client, online: true, expiresAt: time() + PRESENCE_MS });
+              const ttl = user.role === "support" ? SUPPORT_PRESENCE_MS : PRESENCE_MS;
+              if (input.online) list.push({ id: user.id, client, online: true, expiresAt: time() + ttl });
               await atomic(presenceFile, list);
             });
           } else if (req.method !== "GET") fail(405, "method_not_allowed");
           json(res, 200, await availability(config, user.id)); return true;
         }
-        if (pathname === "/api/admin/assistant/conversations") {
+        if (route === "conversations") {
           if (req.method !== "GET") fail(405, "method_not_allowed");
           const conversations = await withStore(state => state.conversations
             .filter(item => visibleToOperator(item, user))
@@ -356,7 +371,7 @@ function createAssistant(options) {
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), false);
           json(res, 200, { conversations }); return true;
         }
-        const match = pathname.match(new RegExp(`^/api/admin/assistant/conversations/(${ID})(?:/(claim|messages|close))?$`));
+        const match = route.match(new RegExp(`^conversations/(${ID})(?:/(claim|messages|close))?$`));
         if (match) {
           const [, id, action] = match;
           if (!action) { if (req.method !== "GET") fail(405, "method_not_allowed"); const conversation = await withStore(state => clone(findForOperator(state, id, user)), false); json(res, 200, { conversation: view(conversation, available, true) }); return true; }
@@ -369,14 +384,14 @@ function createAssistant(options) {
             if (action === "claim") {
               if (!["waiting", "callback", "active"].includes(current.status)) fail(409, "claim_required");
               if (current.assignedTo !== user.id && staff.onlineIds.includes(current.assignedTo)) fail(409, "already_claimed");
-              const first = current.assignedTo !== user.id; current.assignedTo = user.id; current.assignedName = plain(user.username, 80); current.status = "active"; delete current.aiPending;
+              const first = current.assignedTo !== user.id; current.assignedTo = user.id; current.assignedName = staffDisplayName(user) || plain(user.username, 80); current.status = "active"; delete current.aiPending;
               if (first) append(current, "system", TEXT[current.locale].active);
             } else if (action === "messages") {
               if (current.status !== "active" || current.assignedTo !== user.id) fail(409, "claim_required");
               if (typeof input.text !== "string" || !input.text.trim() || input.text.length > 1500) fail(400, "text_required");
-              append(current, "staff", input.text, { staffId: user.id, staffName: "Специалист SAEL" });
+              append(current, "staff", input.text, { staffId: user.id, staffName: staffDisplayName(user) });
             } else {
-              if (user.role === "assistant_manager" && current.assignedTo && current.assignedTo !== user.id) fail(409, "already_claimed");
+              if (user.role !== "admin" && current.assignedTo && current.assignedTo !== user.id) fail(409, "already_claimed");
               current.status = "closed"; delete current.aiPending;
               if (current.messages.length < MAX_MESSAGES) append(current, "system", TEXT[current.locale].closed);
             }

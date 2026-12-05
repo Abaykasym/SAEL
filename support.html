@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Поддержка клиентов · SAEL</title>
+  <link rel="icon" href="/assets/sael-logo-mark.svg">
+  <link rel="stylesheet" href="/support/support.css">
+  <script defer src="/support/support.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Перейти к содержанию</a>
+  <header class="top"><div class="wrap top-inner">
+    <a class="brand" href="/" aria-label="SAEL — главная"><img src="/assets/sael-logo-mark.svg" alt="" width="46" height="46"><span>SAEL <small>Поддержка клиентов</small></span></a>
+    <div id="account" hidden><span id="display-name"></span><button id="logout" type="button">Выйти</button></div>
+  </div></header>
+  <main id="main" class="wrap">
+    <noscript><p>Для работы с кабинетом включите JavaScript в браузере.</p></noscript>
+    <p id="loading" role="status">Проверяем вход…</p>
+    <section id="auth" class="auth card" hidden aria-labelledby="auth-title">
+      <h1 id="auth-title">Вход в поддержку</h1>
+      <form id="login-form" method="post">
+        <label>Логин<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120"></label>
+        <label>Пароль<input type="password" name="password" required autocomplete="current-password" maxlength="128"></label>
+        <details><summary>Есть код двухфакторной защиты?</summary><label>Код подтверждения<input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"></label></details>
+        <button class="primary" type="submit">Войти</button>
+        <button class="text-btn" type="button" id="open-activation">Войти по приглашению</button>
+      </form>
+      <form id="activate-form" method="post" hidden>
+        <p>Используйте одноразовое приглашение от администратора SAEL.</p>
+        <label>Логин сотрудника<input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false" pattern="manager[123]"></label>
+        <label>Код приглашения<input name="token" type="password" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <label>ФИО<input name="fullName" required minlength="2" maxlength="120" autocomplete="name"></label>
+        <label>Рабочая почта<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+        <label>Новый пароль <small>От 12 символов</small><input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+        <button class="primary" type="submit">Активировать и войти</button>
+        <button class="text-btn" id="open-login" type="button">Вернуться ко входу</button>
+      </form>
+      <div id="role-message" hidden><p>Сейчас открыта учётная запись панели управления. Для работы в поддержке войдите с логином сотрудника.</p><a href="/admin/">Перейти в панель управления</a></div>
+      <p id="auth-error" class="error" role="alert"></p>
+    </section>
+    <div id="workspace" hidden>
+      <h1>Кабинет поддержки</h1>
+      <nav id="navigation" aria-label="Разделы кабинета">
+        <button type="button" data-view="chats" aria-current="page">Переписка <span id="unread-count" hidden></span></button>
+        <button type="button" data-view="faq">Вопросы и ответы</button><button type="button" data-view="profile">Мой профиль</button>
+      </nav>
+      <p id="feedback" role="status"></p>
+      <section id="chats" aria-label="Переписка">
+        <div class="presence card">
+          <div><label class="check"><input id="online" type="checkbox">Принимать обращения</label><span id="presence-note" class="muted">Вы вне линии</span></div>
+          <button id="notify" type="button">Включить уведомления</button>
+        </div>
+        <div class="desk" id="desk">
+          <aside class="card thread-list" aria-label="Очередь диалогов">
+            <div class="list-head"><h2>Обращения</h2><button class="small" type="button" id="refresh">Обновить</button></div>
+            <label class="filter"><span class="sr">Статус обращения</span><select id="thread-filter"><option value="open">Открытые</option><option value="mine">Мои диалоги</option><option value="closed">Завершённые</option></select></label>
+            <div id="threads"></div><p id="connection" class="muted" role="status"></p>
+          </aside>
+          <section class="card conversation" id="conversation" aria-label="Выбранный диалог">
+            <div id="no-thread" class="placeholder"><h2>Выберите обращение</h2><p>Здесь появится переписка с клиентом.</p></div>
+            <div id="thread" hidden>
+              <button type="button" class="text-btn" id="back-threads">← К обращениям</button>
+              <header class="thread-head"><div><h2 id="thread-title" tabindex="-1"></h2><p id="thread-meta" class="muted"></p></div><div class="actions"><button type="button" class="primary" id="claim">Принять диалог</button><button type="button" id="close-thread">Завершить</button></div></header>
+              <p id="contact" class="muted"></p>
+              <div id="messages" role="log" aria-label="Сообщения" aria-live="polite" aria-relevant="additions" tabindex="0"></div>
+              <form method="post" id="reply-form"><label>Ответ клиенту<textarea required maxlength="1500" rows="3" name="text"></textarea></label><div class="reply-controls"><p id="reply-hint" class="muted"></p><button type="submit" class="primary">Отправить</button></div></form>
+            </div>
+          </section>
+        </div>
+      </section>
+      <section id="faq" class="card content" aria-labelledby="faq-title" hidden>
+        <h2 id="faq-title">Вопросы и ответы</h2>
+        <div class="filters"><label>Страница<select id="faq-group"></select></label><label>Язык<select id="faq-lang"><option value="ru">Русский</option><option value="kg">Кыргызча</option><option value="en">English</option></select></label></div>
+        <form id="faq-form" method="post"><div id="pairs"></div><div class="actions"><button type="button" id="add-pair">Добавить вопрос</button><button type="submit" class="primary">Сохранить на сайте</button><button type="button" id="reload-faq">Загрузить с сервера</button></div></form>
+      </section>
+      <section id="profile" class="card content" aria-labelledby="profile-title" hidden>
+        <h2 id="profile-title">Мой профиль</h2><p id="username-label" class="muted"></p>
+        <form id="profile-form" method="post"><label>ФИО<input name="fullName" required minlength="2" maxlength="120" autocomplete="name"></label><label>Рабочая почта<input name="email" type="email" required maxlength="254" autocomplete="email"></label><button type="submit" class="primary">Сохранить профиль</button></form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

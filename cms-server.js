@@ -13,10 +13,13 @@ const { defaultAssistant } = require("./assistant-config");
 const { siteImagePath } = require("./site-assets");
 
 const COOKIE = "sael_cms_session";
+const SUPPORT_COOKIE = "sael_support_session";
 const MAX_BODY = 3 * 1024 * 1024;
 const MAX_MEDIA = 10 * 1024 * 1024;
 const SESSION_MS = 8 * 60 * 60 * 1000;
-const ROLES = new Set(["admin", "assistant_manager"]);
+const ROLES = new Set(["admin", "assistant_manager", "support"]);
+const SUPPORT_LOGINS = ["manager1", "manager2", "manager3"];
+const SUPPORT_INVITE_MS = 48 * 60 * 60 * 1000;
 const MAX_USERS = 100;
 const MAX_SESSIONS_PER_USER = 10;
 const DUMMY_PASSWORD_HASH = `scrypt$16384$8$1$${"0".repeat(32)}$${"0".repeat(128)}`;
@@ -39,6 +42,10 @@ const MESSAGES = {
   password_weak: "Пароль должен содержать от 12 до 128 символов.", username_invalid: "Введите адрес электронной почты до 80 символов или логин от 3 до 80 латинских букв, цифр, точек, дефисов или подчёркиваний.",
   user_invalid: "Проверьте настройки пользователя.", username_taken: "Пользователь с таким логином уже существует.",
   user_not_found: "Пользователь не найден.", user_limit: "Достигнут предел числа пользователей.",
+  invite_invalid: "Приглашение недействительно или истекло. Получите новую ссылку у администратора.",
+  support_account_unavailable: "Для этой учётной записи невозможно выдать приглашение.",
+  support_reserved: "Эти учётные записи управляются в разделе приглашений службы поддержки.",
+  profile_invalid: "Введите ФИО (2–120 символов) и действительный адрес электронной почты.",
   last_admin: "Нужно оставить хотя бы одного активного администратора.",
   own_account: "Свой пароль можно изменить в настройках аккаунта. Роль и доступ к своему аккаунту меняет другой администратор.",
   setup_unavailable: "Первичная настройка недоступна. Проверьте CMS_SETUP_TOKEN в закрытых настройках сервера.", setup_complete: "Администратор уже создан. Используйте вход.",
@@ -72,8 +79,9 @@ function validateFaqPairs(pairs, label) {
   }
 }
 function accountRole(user) { return user.role === undefined ? "admin" : user.role; }
-function accountActive(user) { return !!user && !user.disabled && ROLES.has(accountRole(user)); }
+function accountActive(user) { return !!user && !user.disabled && !user.pendingActivation && ROLES.has(accountRole(user)); }
 function requireAdmin(user) { if (accountRole(user) !== "admin") fail(403, "forbidden_role"); }
+function requireSupport(user) { if (accountRole(user) !== "support") fail(403, "forbidden_role"); }
 function normalizeUsername(value) {
   if (typeof value !== "string") fail(400, "username_invalid");
   const username = value.trim();
@@ -82,6 +90,38 @@ function normalizeUsername(value) {
   fail(400, "username_invalid");
 }
 function usernameKey(value) { return typeof value === "string" ? value.trim().toLowerCase() : ""; }
+function supportLogin(value) { return SUPPORT_LOGINS.includes(usernameKey(value)); }
+function supportProfile(input) {
+  const fullName = typeof input.fullName === "string" ? input.fullName.trim() : "";
+  const email = typeof input.email === "string" ? input.email.trim() : "";
+  if (fullName.length < 2 || fullName.length > 120 || /[<>\x00-\x1f\x7f]/.test(fullName)
+      || email.length > 254 || !/^[^@\s<>\x00-\x1f\x7f]+@[^@\s<>\x00-\x1f\x7f]+\.[^@\s<>\x00-\x1f\x7f]+$/.test(email)) fail(400, "profile_invalid");
+  return { fullName, email };
+}
+function supportSlot(users, username) {
+  const user = users.find(item => usernameKey(item.username) === username);
+  if (!user) return { username, state: "available" };
+  if (accountRole(user) !== "support") return { username, state: "conflict" };
+  const expires = user.invitation?.expiresAt;
+  const state = user.disabled ? "disabled" : !user.pendingActivation ? "active"
+    : expires > Date.now() ? "pending" : "expired";
+  return { username, state, id: user.id, fullName: user.fullName || "", email: user.email || "",
+    ...(state === "pending" ? { expiresAt: new Date(expires).toISOString() } : {}) };
+}
+function faqServiceId(id) { return id === "home" ? "service:home" : id; }
+function supportFaqView({ revision, content }) {
+  const groups = [{ id: "home", title: { ru: "Главная", kg: "Башкы бет", en: "Home" },
+    faqs: Object.fromEntries(contentLanguages.map(lang => [lang, content.faqs[lang]])) }];
+  for (const service of content.services) {
+    const title = {}, faqs = {};
+    for (const lang of contentLanguages) {
+      title[lang] = typeof service.name?.[lang] === "string" ? service.name[lang] : service.id;
+      faqs[lang] = content.serviceContent[service.id]?.[lang]?.faq || [];
+    }
+    groups.push({ id: faqServiceId(service.id), title, faqs });
+  }
+  return { revision, groups };
+}
 function requireUniqueUsername(users, username, except) {
   if (users.some(user => user.id !== except && usernameKey(user.username) === usernameKey(username))) fail(409, "username_taken");
 }
@@ -346,11 +386,13 @@ function createCms(options) {
   function ip(req) { const forwarded = String(req.headers["x-real-ip"] || ""); return proxyTrusted(req) && net.isIP(forwarded) ? forwarded : String(req.socket.remoteAddress || "unknown"); }
   function rate(req) {
     const now = Date.now(); for (const [key, item] of buckets) if (now - item.at > 900000) buckets.delete(key);
-    const key = ip(req), entry = buckets.get(key) || { at: now, count: 0 }; entry.count++; buckets.set(key, entry);
+    const key = (isSupportRequest(req) ? "support:" : "admin:") + ip(req), entry = buckets.get(key) || { at: now, count: 0 }; entry.count++; buckets.set(key, entry);
     if (entry.count > 10 || buckets.size > 10000) fail(429, "rate_limited");
   }
-  function cookie(req, res, token, clear = false) { res.setHeader("Set-Cookie", `${COOKIE}=${clear ? "" : token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : SESSION_MS / 1000}${secure(req) ? "; Secure" : ""}`); }
-  function token(req) { const match = String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=([a-zA-Z0-9_-]{30,100})(?:;|$)`)); return match ? match[1] : ""; }
+  function isSupportRequest(req) { return String(req.url || "").startsWith("/api/support/"); }
+  function cookieName(req) { return isSupportRequest(req) ? SUPPORT_COOKIE : COOKIE; }
+  function cookie(req, res, token, clear = false) { res.setHeader("Set-Cookie", `${cookieName(req)}=${clear ? "" : token}; Path=${isSupportRequest(req) ? "/api/support" : "/"}; HttpOnly; SameSite=Strict; Max-Age=${clear ? 0 : SESSION_MS / 1000}${secure(req) ? "; Secure" : ""}`); }
+  function token(req) { const match = String(req.headers.cookie || "").match(new RegExp(`(?:^|;\\s*)${cookieName(req)}=([a-zA-Z0-9_-]{30,100})(?:;|$)`)); return match ? match[1] : ""; }
   function authenticatedUser(state, sessionHash) {
     const item = sessionHash && state.sessions.find(s => equal(s.hash, sessionHash) && s.expiresAt > Date.now());
     const user = item && state.users.find(u => u.id === item.userId);
@@ -360,6 +402,7 @@ function createCms(options) {
   async function session(req, write) {
     const state = await auth(), key = token(req);
     const { item, user } = authenticatedUser(state, key && hash(key));
+    if (isSupportRequest(req) !== (accountRole(user) === "support")) fail(401, "unauthorized");
     if (write) { origin(req); if (!equal(String(req.headers["x-csrf-token"] || ""), item.csrfToken)) fail(403, "csrf_invalid"); }
     return { item, user };
   }
@@ -375,7 +418,8 @@ function createCms(options) {
   function userView(user) {
     return {
       id: user.id, username: user.username, role: accountRole(user), disabled: !!user.disabled,
-      totpEnabled: !!user.totpSecret, createdAt: user.createdAt || null
+      totpEnabled: !!user.totpSecret, createdAt: user.createdAt || null,
+      ...(accountRole(user) === "support" ? { fullName: user.fullName || "", email: user.email || "" } : {})
     };
   }
   function contentView(state, user) {
@@ -444,7 +488,8 @@ function createCms(options) {
   function mediaView(item) { const { storageName, ...view } = item; return view; }
 
   async function handle(req, res, pathname) {
-    if (!pathname.startsWith("/api/admin/") && pathname !== "/api/cms/public" && !pathname.startsWith("/uploads/")) return false;
+    const support = pathname.startsWith("/api/support/");
+    if (!support && !pathname.startsWith("/api/admin/") && pathname !== "/api/cms/public" && !pathname.startsWith("/uploads/")) return false;
     try {
       await ready;
       if (pathname.startsWith("/uploads/")) {
@@ -505,11 +550,36 @@ function createCms(options) {
         res.setHeader("Content-Length", body.length);
         res.end(body); return true;
       }
-      if (pathname === "/api/admin/session" && req.method === "GET") {
+      if (["/api/admin/session", "/api/support/session"].includes(pathname) && req.method === "GET") {
         const state = await auth(); let current; try { current = await session(req, false); } catch (error) { if (!(error instanceof CmsError) || error.status !== 401) throw error; }
-        json(res, 200, current ? { authenticated: true, setupRequired: false, setupAvailable: false, csrfToken: current.item.csrfToken, user: userView(current.user) } : { authenticated: false, setupRequired: !state.users.length, setupAvailable: !state.users.length && String(process.env.CMS_SETUP_TOKEN || "").length >= 32 }); return true;
+        json(res, 200, current ? { authenticated: true, setupRequired: false, setupAvailable: false, csrfToken: current.item.csrfToken, user: userView(current.user) } : { authenticated: false, setupRequired: !support && !state.users.length, setupAvailable: !support && !state.users.length && String(process.env.CMS_SETUP_TOKEN || "").length >= 32 }); return true;
       }
-      if (["/api/admin/setup", "/api/admin/login"].includes(pathname)) {
+      if (pathname === "/api/support/activate") {
+        if (req.method !== "POST") fail(405, "method_not_allowed");
+        origin(req); rate(req);
+        const input = await body(req);
+        if (Object.keys(input).some(key => !["username", "token", "fullName", "email", "password"].includes(key))) fail(400, "user_invalid");
+        if (!supportLogin(input.username) || typeof input.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(input.token)) fail(400, "invite_invalid");
+        const result = await mutate(async () => {
+          const state = await auth();
+          const user = state.users.find(item => usernameKey(item.username) === usernameKey(input.username));
+          if (!user || user.role !== "support" || user.disabled || !user.pendingActivation ||
+              !(user.invitation?.expiresAt > Date.now()) || !equal(user.invitation.hash, hash(input.token))) fail(400, "invite_invalid");
+          const profile = supportProfile(input);
+          const encoded = await passwordHash(input.password);
+          Object.assign(user, profile, { passwordHash: encoded });
+          delete user.pendingActivation;
+          delete user.invitation;
+          const created = newSession(state, user);
+          await atomic(files.auth, state);
+          await audit(user.username, "support_activated", { userId: user.id });
+          return { user, ...created };
+        });
+        cookie(req, res, result.value);
+        json(res, 200, { ok: true, csrfToken: result.item.csrfToken, user: userView(result.user) });
+        return true;
+      }
+      if (["/api/admin/setup", "/api/admin/login", "/api/support/login"].includes(pathname)) {
         if (req.method !== "POST") fail(405, "method_not_allowed"); origin(req); rate(req); const input = await body(req);
         const result = await mutate(async () => {
           const state = await auth(); let user;
@@ -517,10 +587,11 @@ function createCms(options) {
             if (state.users.length) fail(409, "setup_complete"); const setup = String(process.env.CMS_SETUP_TOKEN || "");
             if (setup.length < 32) fail(503, "setup_unavailable"); if (!equal(String(input.token || ""), setup)) fail(403, "setup_token_invalid");
             const username = normalizeUsername(input.username);
+            if (supportLogin(username)) fail(409, "support_reserved");
             user = { id: crypto.randomUUID(), username, passwordHash: await passwordHash(input.password), role: "admin", createdAt: new Date().toISOString() }; state.users.push(user);
           } else {
             user = state.users.find(item => usernameKey(item.username) === usernameKey(input.username));
-            const active = accountActive(user);
+            const active = accountActive(user) && support === (accountRole(user) === "support");
             const matches = await passwordMatches(input.password, active ? user.passwordHash : DUMMY_PASSWORD_HASH);
             if (!active || !matches) fail(401, "invalid_credentials");
             if (user.totpSecret) { const step = totpStep(user.totpSecret, input.code, user.totpLastStep); if (step === null) fail(401, "invalid_credentials"); user.totpLastStep = step; }
@@ -530,10 +601,91 @@ function createCms(options) {
         cookie(req, res, result.value); json(res, 200, { ok: true, csrfToken: result.item.csrfToken, user: userView(result.user) }); return true;
       }
       const current = await session(req, !["GET", "HEAD"].includes(req.method));
-      if (!SHARED_ADMIN_PATHS.has(pathname)) requireAdmin(current.user);
-      if (pathname === "/api/admin/logout" && req.method === "POST") {
+      if (support) requireSupport(current.user);
+      else if (!SHARED_ADMIN_PATHS.has(pathname)) requireAdmin(current.user);
+      if (["/api/admin/logout", "/api/support/logout"].includes(pathname) && req.method === "POST") {
         await mutate(async () => { const state = await auth(); state.sessions = state.sessions.filter(item => item.hash !== current.item.hash); await atomic(files.auth, state); await audit(current.user.username, "logout"); });
         cookie(req, res, "", true); json(res, 200, { ok: true }); return true;
+      }
+      if (pathname === "/api/admin/support/accounts") {
+        if (req.method !== "GET") fail(405, "method_not_allowed");
+        const state = await auth();
+        requireAdmin(authenticatedUser(state, current.item.hash).user);
+        json(res, 200, { accounts: SUPPORT_LOGINS.map(name => supportSlot(state.users, name)) });
+        return true;
+      }
+      if (pathname === "/api/admin/support/invitations") {
+        if (req.method !== "POST") fail(405, "method_not_allowed");
+        const input = await body(req), username = usernameKey(input.username);
+        if (!supportLogin(username) || Object.keys(input).some(key => key !== "username")) fail(400, "user_invalid");
+        const result = await mutate(async () => {
+          const state = await auth(), actor = authenticatedUser(state, current.item.hash).user;
+          requireAdmin(actor);
+          let record = state.users.find(user => usernameKey(user.username) === username);
+          if (record && (record.role !== "support" || !record.pendingActivation || record.disabled)) fail(409, "support_account_unavailable");
+          if (!record) {
+            if (state.users.length >= MAX_USERS) fail(409, "user_limit");
+            record = { id: crypto.randomUUID(), username, role: "support", pendingActivation: true, createdAt: new Date().toISOString() };
+            state.users.push(record);
+          }
+          const secret = random(), expiresAt = Date.now() + SUPPORT_INVITE_MS;
+          record.invitation = { hash: hash(secret), expiresAt };
+          await atomic(files.auth, state);
+          await audit(actor.username, "support_invited", { userId: record.id });
+          return { username, token: secret, expiresAt: new Date(expiresAt).toISOString() };
+        });
+        json(res, 201, result);
+        return true;
+      }
+      if (pathname === "/api/support/profile") {
+        if (req.method !== "PATCH") fail(405, "method_not_allowed");
+        const input = await body(req);
+        if (Object.keys(input).some(key => !["fullName", "email"].includes(key))) fail(400, "profile_invalid");
+        const profile = supportProfile(input);
+        const result = await mutate(async () => {
+          const state = await auth(), user = authenticatedUser(state, current.item.hash).user;
+          requireSupport(user);
+          Object.assign(user, profile);
+          await atomic(files.auth, state);
+          await audit(user.username, "support_profile_updated", { userId: user.id });
+          return userView(user);
+        });
+        json(res, 200, { user: result });
+        return true;
+      }
+      if (pathname === "/api/support/faq") {
+        if (req.method === "GET") { json(res, 200, supportFaqView(await content())); return true; }
+        if (req.method !== "PUT") fail(405, "method_not_allowed");
+        const input = await body(req);
+        if (Object.keys(input).some(key => !["revision", "id", "lang", "pairs"].includes(key))
+            || !Number.isSafeInteger(input.revision) || typeof input.id !== "string" || !contentLanguages.includes(input.lang)) fail(400, "invalid_content");
+        validateFaqPairs(input.pairs, input.lang.toUpperCase());
+        await content();
+        const result = await mutate(async () => {
+          const actor = authenticatedUser(await auth(), current.item.hash).user;
+          requireSupport(actor);
+          const previous = await read(files.content, null);
+          if (!previous || previous.revision !== input.revision) fail(409, "revision_conflict", { revision: previous?.revision });
+          const updated = { ...previous.content };
+          if (input.id === "home") {
+            updated.faqs = { ...updated.faqs, [input.lang]: input.pairs };
+          } else {
+            const service = updated.services.find(item => faqServiceId(item.id) === input.id);
+            if (!service) fail(404, "not_found");
+            const detail = updated.serviceContent[service.id];
+            updated.serviceContent = { ...updated.serviceContent, [service.id]: {
+              ...detail, [input.lang]: { ...detail?.[input.lang], faq: input.pairs }
+            } };
+          }
+          validateContent(updated);
+          const next = { ...previous, content: updated, revision: previous.revision + 1, updatedAt: new Date().toISOString() };
+          await backup(previous);
+          await atomic(files.content, next);
+          await audit(actor.username, "support_faq_saved", { page: input.id, lang: input.lang, revision: next.revision });
+          return supportFaqView(next);
+        });
+        json(res, 200, result);
+        return true;
       }
       if (pathname === "/api/admin/users") {
         if (req.method === "GET") {
@@ -546,6 +698,7 @@ function createCms(options) {
         const input = await body(req);
         if (!ROLES.has(input.role) || Object.keys(input).some(key => !["username", "password", "role"].includes(key))) fail(400, "user_invalid");
         const username = normalizeUsername(input.username);
+        if (input.role === "support" || supportLogin(username)) fail(409, "support_reserved");
         const encoded = await passwordHash(input.password);
         const user = await mutate(async () => {
           const state = await auth(), actor = authenticatedUser(state, current.item.hash).user;
@@ -575,6 +728,8 @@ function createCms(options) {
           requireAdmin(actor);
           const record = state.users.find(item => item.id === userPath[1]);
           if (!record) fail(404, "user_not_found");
+          if (accountRole(record) === "support" && keys.some(key => key !== "disabled")) fail(409, "support_reserved");
+          if (input.role === "support" || (username && usernameKey(username) !== usernameKey(record.username) && supportLogin(username))) fail(409, "support_reserved");
           const nextRole = input.role ?? accountRole(record), nextDisabled = input.disabled ?? !!record.disabled;
           const accessChanged = nextRole !== accountRole(record) || nextDisabled !== !!record.disabled;
           const isSelf = record.id === actor.id;
@@ -588,6 +743,7 @@ function createCms(options) {
             if (nameChanged) record.username = username;
             if (input.role !== undefined) record.role = nextRole;
             if (input.disabled !== undefined) record.disabled = nextDisabled;
+            if (nextDisabled && record.pendingActivation) delete record.invitation;
             if (encoded) {
               record.passwordHash = encoded;
               delete record.totpPending;
@@ -664,7 +820,7 @@ function createCms(options) {
         json(res, 200, result);
         return true;
       }
-      if (pathname === "/api/admin/password" && req.method === "POST") {
+      if (["/api/admin/password", "/api/support/password"].includes(pathname) && req.method === "POST") {
         const input = await body(req), encoded = await passwordHash(input.newPassword);
         await mutate(async () => {
           const state = await auth(), { user } = authenticatedUser(state, current.item.hash);

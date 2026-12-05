@@ -123,6 +123,107 @@ test("setup disabled without bootstrap secret and auth requests rate-limited", a
   response = await f.request("/api/admin/login", "POST", { username: "admin", password: "invalid" }); assert.equal(response.status, 429); assert.equal(response.headers.get("retry-after"), "900");
 });
 
+test("support invitations are scoped to a reserved login, single-use, revocable and independent of CMS sessions", async t => {
+  const f = await fixture(t), password = "Support-password-for-test-51";
+  const issue = username => f.request("/api/admin/support/invitations", "POST", { username });
+  const activate = (username, token, extra) => f.request("/api/support/activate", "POST",
+    { username, token, fullName: "Специалист SAEL", email: "staff@example.test", password, ...extra });
+  const ready = await f.request("/api/admin/session");
+  assert.equal(ready.json.setupRequired, true);
+  assert.equal((await f.request("/api/admin/support/accounts")).status, 401);
+  f.loginResponse(await f.request("/api/admin/setup", "POST", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password }));
+  const ownerCookie = f.cookie, ownerCsrf = f.csrf;
+  const slots = async () => (await f.request("/api/admin/support/accounts")).json.accounts;
+  assert.deepEqual((await slots()).map(row => [row.username, row.state]), [
+    ["manager1", "available"], ["manager2", "available"], ["manager3", "available"]
+  ]);
+  assert.equal((await f.request("/api/admin/users", "POST", { username: "MANAGER1", role: "admin", password })).status, 409);
+  const a = (await issue("manager1")).json, b = (await issue("manager2")).json;
+  assert(a.token && b.token && a.token !== b.token);
+  assert.equal((await activate("manager2", a.token)).json.error, "invite_invalid");
+  const replaced = (await issue("manager1")).json;
+  assert(replaced.token !== a.token);
+  assert.equal((await activate("manager1", a.token)).json.error, "invite_invalid");
+  assert.equal((await activate("manager1", replaced.token, { fullName: " ", email: "oops" })).json.error, "profile_invalid");
+  const both = await Promise.all([activate("manager1", replaced.token), activate("manager1", replaced.token)]);
+  assert.deepEqual(both.map(item => item.status).sort(), [200, 400]);
+  const logged = both.find(item => item.status === 200);
+  assert.match(logged.headers.get("set-cookie"), /^sael_support_session=.*Path=\/api\/support; HttpOnly; SameSite=Strict/);
+  assert.equal(logged.json.user.fullName, "Специалист SAEL");
+  assert.equal(logged.json.user.role, "support");
+  assert.equal(logged.json.user.email, "staff@example.test");
+  const operatorCookie = logged.headers.get("set-cookie").split(";")[0];
+  const operator = { Cookie: operatorCookie, "X-CSRF-Token": logged.json.csrfToken };
+  const combined = { Cookie: ownerCookie + "; " + operatorCookie };
+  assert.equal((await f.request("/api/admin/session", "GET", undefined, combined)).json.user.username, "owner");
+  assert.equal((await f.request("/api/support/session", "GET", undefined, combined)).json.user.username, "manager1");
+  assert.equal((await f.request("/api/admin/login", "POST", { username: "manager1", password })).status, 401);
+  assert.equal((await f.request("/api/support/login", "POST", { username: "owner", password })).status, 401);
+  assert.equal((await activate("manager1", replaced.token)).json.error, "invite_invalid");
+  assert.equal((await issue("manager1")).json.error, "support_account_unavailable");
+  assert.equal((await slots())[0].state, "active");
+  const pending = (await slots())[1];
+  await f.request("/api/admin/users/" + pending.id, "PATCH", { disabled: true });
+  await f.request("/api/admin/users/" + pending.id, "PATCH", { disabled: false });
+  assert.equal((await slots())[1].state, "expired");
+  assert.equal((await activate("manager2", b.token)).json.error, "invite_invalid");
+  const own = logged.json.user;
+  for (const patch of [{ role: "admin" }, { username: "newname" }, { password }]) {
+    assert.equal((await f.request("/api/admin/users/" + own.id, "PATCH", patch)).json.error, "support_reserved");
+  }
+  assert.equal((await f.request("/api/support/profile", "PATCH", { fullName: "Имя Фамилия", email: "new@example.test" },
+    { ...operator, "X-CSRF-Token": ownerCsrf })).status, 403);
+  assert.equal((await f.request("/api/support/profile", "PATCH", { fullName: "Имя Фамилия", email: "new@example.test" }, operator)).json.user.email, "new@example.test");
+  await f.request("/api/admin/users/" + own.id, "PATCH", { disabled: true });
+  assert.equal((await f.request("/api/support/session", "GET", undefined, operator)).json.authenticated, false);
+  assert.equal((await f.request("/api/admin/session")).json.authenticated, true);
+  for (const file of ["auth.json", "audit.jsonl"]) {
+    const data = await fs.readFile(path.join(f.cms.dataDir, file), "utf8");
+    for (const secret of [a.token, b.token, replaced.token, password]) assert(!data.includes(secret));
+  }
+});
+
+test("support edits only the chosen FAQ, preserving service content, other languages and concurrent changes", async t => {
+  const f = await fixture(t), password = "Support-faq-password-for-test-92";
+  f.loginResponse(await f.request("/api/admin/setup", "POST", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password }));
+  const { token } = (await f.request("/api/admin/support/invitations", "POST", { username: "manager3" })).json;
+  const activation = await f.request("/api/support/activate", "POST", { username: "manager3", token, fullName: "Специалист", email: "staff@example.test", password });
+  f.loginResponse(activation);
+  const logout = await f.request("/api/support/logout", "POST", {});
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get("set-cookie"), /^sael_support_session=; Path=\/api\/support;/);
+  assert.equal((await f.request("/api/support/session")).json.authenticated, false);
+  const login = await f.request("/api/support/login", "POST", { username: "Manager3", password });
+  assert.equal(login.status, 200);
+  assert.equal(login.json.user.username, "manager3");
+  f.loginResponse(login);
+  const get = async () => (await f.request("/api/support/faq")).json;
+  const save = data => f.request("/api/support/faq", "PUT", data);
+  const start = await get(), pair = [["Как передать пробу?", "По согласованию."]];
+  assert.deepEqual(Object.keys(start).sort(), ["groups", "revision"]);
+  assert(!JSON.stringify(start).includes("Hidden draft body"));
+  for (const url of ["/api/admin/content", "/api/admin/support/accounts", "/api/admin/users", "/api/admin/backups", "/api/admin/media"]) {
+    assert.equal((await f.request(url)).status, 401);
+  }
+  const one = { id: "public-service", lang: "ru", revision: start.revision, pairs: pair };
+  assert.equal((await save({ ...one, settings: {} })).status, 400);
+  assert.equal((await save({ ...one, lang: "invalid" })).status, 400);
+  assert.equal((await save({ ...one, id: "unknown-service" })).status, 404);
+  assert.equal((await save({ ...one, pairs: [["", ""]] })).status, 400);
+  const ok = await save(one);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.json.groups.find(row => row.id === one.id).faqs.ru, pair);
+  assert.deepEqual(ok.json.groups.find(row => row.id === one.id).faqs.en, []);
+  assert.equal((await save({ ...one, id: "home" })).json.error, "revision_conflict");
+  const homepage = await save({ ...one, id: "home", lang: "kg", revision: ok.json.revision });
+  const removed = await save({ ...one, pairs: [], revision: homepage.json.revision });
+  assert.equal(removed.status, 200);
+  const now = (await f.cms.getContent()).content;
+  assert.deepEqual(now.faqs.kg, pair);
+  assert.deepEqual(now.serviceContent["public-service"].ru, { lead: "Public", faq: [] });
+  assert.deepEqual(now.serviceContent["draft-service"], seed().serviceContent["draft-service"]);
+});
+
 test("host password reset affects only the selected administrator and keeps their second factor", async t => {
   const f = await fixture(t);
   const username = "owner@example.test";

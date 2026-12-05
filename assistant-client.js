@@ -137,7 +137,8 @@
       const actor = message.actor || message.role || "assistant";
       const row = node("article", "sael-assistant-message sael-assistant-message-" + (["user", "assistant", "staff", "system"].includes(actor) ? actor : "assistant"));
       const mode = message.mode || state.conversation?.mode;
-      const caption = actor === "user" ? t("you") : actor === "staff" ? t("staff") : actor === "system" ? t("system") : mode === "knowledge" ? t("knowledge") : mode === "ai" ? t("ai") : t("launcher");
+      const staffCaption = message.staffName && message.staffName !== "Специалист SAEL" ? message.staffName + " · " + t("staff") : t("staff");
+      const caption = actor === "user" ? t("you") : actor === "staff" ? staffCaption : actor === "system" ? t("system") : mode === "knowledge" ? t("knowledge") : mode === "ai" ? t("ai") : t("launcher");
       const header = node("div", "sael-assistant-message-meta"); header.append(node("b", "", caption));
       const date = new Date(message.createdAt);
       if (!Number.isNaN(date.getTime())) { const stamp = node("time"); stamp.dateTime = date.toISOString(); try { stamp.textContent = new Intl.DateTimeFormat(lang() === "kg" ? "ky-KG" : lang(), { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bishkek" }).format(date); } catch { stamp.textContent = ""; } header.append(stamp); }

@@ -38,7 +38,7 @@ function createPublicPages(templateRoot, readSnapshot) {
     const moved = legacyRedirect(url);
     if (moved) { res.writeHead(301,{ Location:moved, "Cache-Control":"no-cache" }); res.end(); return true; }
     if (pathname === "/robots.txt") {
-      send(req,res,200,"text/plain","User-agent: *\nDisallow: /api/\nDisallow: /admin/\n" + (indexed ? "Sitemap: " + seo.origin + "/sitemap.xml\n" : "")); return true;
+      send(req,res,200,"text/plain","User-agent: *\nDisallow: /api/\nDisallow: /admin/\nDisallow: /support\n" + (indexed ? "Sitemap: " + seo.origin + "/sitemap.xml\n" : "")); return true;
     }
     const route = clean || old;
     const lang = clean?.lang || "ru";

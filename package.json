@@ -11,6 +11,7 @@
     "dev": "node --watch server.js",
     "admin:setup": "node cms-setup.js",
     "admin:reset": "node cms-reset-password.js",
+    "mail:check": "node scripts/check-mail.cjs",
     "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
