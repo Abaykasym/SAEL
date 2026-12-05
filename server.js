@@ -19,6 +19,7 @@ const quoteStore = createQuoteStore(cms.dataDir);
 const { createAssistant } = require("./assistant-server");
 const { defaultAssistant } = require("./assistant-config");
 const { sendSupportMail } = require("./support-mail");
+const { failureCategory: mailFailureCategory } = require("./scripts/check-mail.cjs");
 const { createAnswerer } = require("./assistant-ai");
 const { createPublicPages } = require("./public-pages");
 const templatesDir = path.join(ROOT,"templates");
@@ -376,7 +377,11 @@ async function notifyAssistantHandoff({conversation,contact,content}) {
         "", transcript].join("\n")
     }, mailConfiguration);
     return {sent};
-  } catch { console.error("assistant_handoff_notification_failed"); return {sent:false}; }
+  } catch (error) {
+    const transport = process.env.SMTP_HOST ? "SMTP" : "SENDMAIL";
+    console.error("assistant_handoff_notification_failed", transport, mailFailureCategory(error));
+    return {sent:false};
+  }
 }
 
 async function handleQuoteRequest(req, res) {
