@@ -91,6 +91,10 @@ function normalizeUsername(value) {
 }
 function usernameKey(value) { return typeof value === "string" ? value.trim().toLowerCase() : ""; }
 function supportLogin(value) { return SUPPORT_LOGINS.includes(usernameKey(value)); }
+function portalAccounts(users, username, support) {
+  const key = usernameKey(username);
+  return users.filter(user => usernameKey(user.username) === key && (accountRole(user) === "support") === support);
+}
 function supportProfile(input) {
   const fullName = typeof input.fullName === "string" ? input.fullName.trim() : "";
   const email = typeof input.email === "string" ? input.email.trim() : "";
@@ -99,9 +103,11 @@ function supportProfile(input) {
   return { fullName, email };
 }
 function supportSlot(users, username) {
-  const user = users.find(item => usernameKey(item.username) === username);
-  if (!user) return { username, state: "available" };
-  if (accountRole(user) !== "support") return { username, state: "conflict" };
+  const [user] = portalAccounts(users, username, true);
+  if (!user) {
+    const occupied = portalAccounts(users, username, false).some(legacy => !legacy.disabled || accountRole(legacy) !== "assistant_manager");
+    return { username, state: occupied ? "conflict" : "available" };
+  }
   const expires = user.invitation?.expiresAt;
   const state = user.disabled ? "disabled" : !user.pendingActivation ? "active"
     : expires > Date.now() ? "pending" : "expired";
@@ -122,8 +128,8 @@ function supportFaqView({ revision, content }) {
   }
   return { revision, groups };
 }
-function requireUniqueUsername(users, username, except) {
-  if (users.some(user => user.id !== except && usernameKey(user.username) === usernameKey(username))) fail(409, "username_taken");
+function requireUniqueCmsUsername(users, username, except) {
+  if (portalAccounts(users, username, false).some(user => user.id !== except)) fail(409, "username_taken");
 }
 function safeUrl(value) {
   if (typeof value !== "string" || value.length > 4000 || /[\x00-\x20\\]/.test(value) || value.startsWith("//")) return false;
@@ -325,11 +331,11 @@ function createCms(options) {
   }
   async function auth() { const state = await read(files.auth, { schemaVersion: 1, users: [], sessions: [] }); if (!Array.isArray(state.users) || !Array.isArray(state.sessions)) fail(503, "store_invalid"); return state; }
   async function resetAdminPasswordFromHost(username, password) {
-    const login = usernameKey(normalizeUsername(username));
+    const login = normalizeUsername(username);
     const encoded = await passwordHash(password);
     return mutate(async () => {
       const state = await auth();
-      const accounts = state.users.filter(user => usernameKey(user.username) === login);
+      const accounts = portalAccounts(state.users, login, false);
       const user = accounts.length === 1 ? accounts[0] : null;
       if (!accountActive(user) || accountRole(user) !== "admin") fail(404, "user_not_found");
       user.passwordHash = encoded;
@@ -562,8 +568,8 @@ function createCms(options) {
         if (!supportLogin(input.username) || typeof input.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(input.token)) fail(400, "invite_invalid");
         const result = await mutate(async () => {
           const state = await auth();
-          const user = state.users.find(item => usernameKey(item.username) === usernameKey(input.username));
-          if (!user || user.role !== "support" || user.disabled || !user.pendingActivation ||
+          const [user] = portalAccounts(state.users, input.username, true);
+          if (!user || user.disabled || !user.pendingActivation ||
               !(user.invitation?.expiresAt > Date.now()) || !equal(user.invitation.hash, hash(input.token))) fail(400, "invite_invalid");
           const profile = supportProfile(input);
           const encoded = await passwordHash(input.password);
@@ -590,8 +596,8 @@ function createCms(options) {
             if (supportLogin(username)) fail(409, "support_reserved");
             user = { id: crypto.randomUUID(), username, passwordHash: await passwordHash(input.password), role: "admin", createdAt: new Date().toISOString() }; state.users.push(user);
           } else {
-            user = state.users.find(item => usernameKey(item.username) === usernameKey(input.username));
-            const active = accountActive(user) && support === (accountRole(user) === "support");
+            [user] = portalAccounts(state.users, input.username, support);
+            const active = accountActive(user);
             const matches = await passwordMatches(input.password, active ? user.passwordHash : DUMMY_PASSWORD_HASH);
             if (!active || !matches) fail(401, "invalid_credentials");
             if (user.totpSecret) { const step = totpStep(user.totpSecret, input.code, user.totpLastStep); if (step === null) fail(401, "invalid_credentials"); user.totpLastStep = step; }
@@ -621,8 +627,9 @@ function createCms(options) {
         const result = await mutate(async () => {
           const state = await auth(), actor = authenticatedUser(state, current.item.hash).user;
           requireAdmin(actor);
-          let record = state.users.find(user => usernameKey(user.username) === username);
-          if (record && (record.role !== "support" || !record.pendingActivation || record.disabled)) fail(409, "support_account_unavailable");
+          const slot = supportSlot(state.users, username);
+          if (!["available", "pending", "expired"].includes(slot.state)) fail(409, "support_account_unavailable");
+          let record = slot.id && state.users.find(user => user.id === slot.id);
           if (!record) {
             if (state.users.length >= MAX_USERS) fail(409, "user_limit");
             record = { id: crypto.randomUUID(), username, role: "support", pendingActivation: true, createdAt: new Date().toISOString() };
@@ -704,7 +711,7 @@ function createCms(options) {
           const state = await auth(), actor = authenticatedUser(state, current.item.hash).user;
           requireAdmin(actor);
           if (state.users.length >= MAX_USERS) fail(409, "user_limit");
-          requireUniqueUsername(state.users, username);
+          requireUniqueCmsUsername(state.users, username);
           const record = { id: crypto.randomUUID(), username, passwordHash: encoded, role: input.role, createdAt: new Date().toISOString() };
           state.users.push(record);
           await atomic(files.auth, state);
@@ -736,7 +743,7 @@ function createCms(options) {
           if (accountActive(record) && accountRole(record) === "admin" && (nextRole !== "admin" || nextDisabled)
             && !state.users.some(item => item.id !== record.id && accountActive(item) && accountRole(item) === "admin")) fail(409, "last_admin");
           if (isSelf && (accessChanged || encoded)) fail(409, "own_account");
-          if (username !== undefined) requireUniqueUsername(state.users, username, record.id);
+          if (username !== undefined) requireUniqueCmsUsername(state.users, username, record.id);
           const nameChanged = username !== undefined && username !== record.username;
           if (nameChanged || accessChanged || encoded) {
             const actorName = actor.username;

@@ -190,6 +190,51 @@ test("support invitations are scoped to a reserved login, single-use, revocable 
   }
 });
 
+test("a support invitation coexists with a disabled legacy CMS manager of the same name", async t => {
+  const f = await fixture(t), ownerPassword = "Owner-test-Password-21", oldPassword = "Old-manager-Password-22", password = "Support-user-Password-23";
+  f.loginResponse(await f.request("/api/admin/setup", "POST", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password: ownerPassword }));
+  const { user: original } = (await f.request("/api/admin/users", "POST", { username: "old-manager", role: "assistant_manager", password: oldPassword })).json;
+  const file = path.join(f.cms.dataDir, "auth.json");
+  const read = async () => JSON.parse(await fs.readFile(file, "utf8"));
+  const saved = await read();
+  saved.users.find(user => user.id === original.id).username = "Support";
+  await fs.writeFile(file, JSON.stringify(saved));
+
+  const getSlot = async () => (await f.request("/api/admin/support/accounts")).json.accounts.find(row => row.username === "support");
+  const issue = () => f.request("/api/admin/support/invitations", "POST", { username: "support" });
+  assert.equal((await getSlot()).state, "conflict");
+  assert.equal((await issue()).status, 409);
+  assert.equal((await f.request("/api/admin/users/" + original.id, "PATCH", { disabled: true })).status, 200);
+  const legacy = (await read()).users.find(row => row.id === original.id);
+  assert.equal(legacy.disabled, true);
+  assert.equal((await getSlot()).state, "available");
+  const invite = await issue();
+  assert.equal(invite.status, 201);
+  const pending = await getSlot();
+  assert.equal(pending.state, "pending");
+  assert.notEqual(pending.id, original.id);
+  const activated = await f.request("/api/support/activate", "POST", {
+    username: "SUPPORT", token: invite.json.token, fullName: "Test Operator", email: "operator@example.test", password
+  });
+  assert.equal(activated.status, 200);
+  assert.equal(activated.json.user.id, pending.id);
+  assert.equal(activated.json.user.role, "support");
+  assert.equal((await getSlot()).state, "active");
+  assert.equal((await issue()).status, 409);
+  const login = (portal, pwd) => f.request("/api/" + portal + "/login", "POST", { username: "sUpPoRt", password: pwd });
+  assert.equal((await login("admin", password)).status, 401);
+  assert.equal((await login("admin", oldPassword)).status, 401);
+  assert.equal((await login("support", oldPassword)).status, 401);
+  const portal = await login("support", password);
+  assert.equal(portal.json.user.id, pending.id);
+  const recovery = createCms({ root: f.folder, publicRoot: path.join(f.folder, "public"), seed: seed(), allowHostPasswordReset: true });
+  await assert.rejects(recovery.resetAdminPasswordFromHost("SUPPORT", ownerPassword), { message: "user_not_found" });
+  assert.deepEqual((await read()).users.find(row => row.id === original.id), legacy);
+  f.loginResponse(portal);
+  assert.equal((await f.request("/api/support/faq")).status, 200);
+  assert.equal((await f.request("/api/admin/content")).status, 401);
+});
+
 test("support edits only the chosen FAQ, preserving service content, other languages and concurrent changes", async t => {
   const f = await fixture(t), password = "Support-faq-password-for-test-92";
   f.loginResponse(await f.request("/api/admin/setup", "POST", { token: process.env.CMS_SETUP_TOKEN, username: "owner", password }));
