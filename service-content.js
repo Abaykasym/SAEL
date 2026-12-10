@@ -132,12 +132,13 @@ window.saelServiceContent = {
   "multi-element": {
     sourceUrl: "https://sael.kg/ru/services/multi-element/",
     ru: {
-      lead: "Многоэлементные пакеты ICP-MS и ICP-AES для геологоразведки и технологических материалов. Выбор разложения определяет, какую часть элемента показывает результат.",
-      overviewTitle: "От минералогии — к подходящему разложению",
+      lead: "Определяем элементный состав руд и горных пород методом WD XRF на спектрометре Zetium Minerals. Для следовых и ультраследовых содержаний подбираем пакеты ICP-MS и ICP-AES.",
+      overviewTitle: "Элементный состав горных пород и руд",
       overview: ["Тип материала, целевые элементы и элементы-индикаторы определяют аналитическую схему. SAEL предлагает ультраследовые пакеты на 46 элементов с ICP-MS и ICP-AES, а также следовые пакеты на 35 элементов с ICP-AES.", "Для большинства геологических матриц царско-водочный результат характеризует извлекаемую часть элемента. Четырёхкислотное разложение близко к полному, но упорные минералы могут потребовать сплавления. При выборе пакета учитывают эти ограничения."],
       facts: [["46 элементов", "ультраследовые пакеты"], ["35 элементов", "следовые пакеты ICP-AES"], ["от 1 г", "аналитическая навеска описанных пакетов"]],
-      methodsTitle: "Методы разложения и измерения",
+      methodsTitle: "Рентгенофлуоресцентный и плазменные методы",
       methods: [
+        {title:"Волнодисперсионный рентгенофлуоресцентный анализ (WD XRF)", text:"Спектрометр Zetium компании Malvern Panalytical B.V. в версии Minerals предназначен для горно-геологической отрасли. Для силикатного анализа основных оксидов образец сплавляют с боратом лития и анализируют полученный стеклянный диск."},
         {title:"Царская водка · ICP-MS / ICP-AES", text:"Для ультраследового определения элементов в керне и породах. Хорошо извлекает многие сульфиды, оксиды и карбонаты, но не обеспечивает полного растворения силикатов и упорных оксидов."},
         {title:"Четыре кислоты · ICP-MS / ICP-AES", text:"Растворяет большинство минералов геологических материалов. Для барита и ряда упорных минералов редкоземельных элементов, олова и вольфрама может потребоваться другая подготовка."},
         {title:"Следовые пакеты ICP-AES", text:"Пакеты на 35 элементов доступны с царско-водочным и четырёхкислотным разложением. Для низкосортных минерализованных материалов также предусмотрены отдельные аналитические схемы."},
@@ -152,12 +153,13 @@ window.saelServiceContent = {
       faq: [["Царская водка даёт полное содержание элемента?", "Для многих матриц результат отражает извлекаемую часть. Полнота разложения зависит от минералогии и конкретного элемента."], ["Когда нужно сплавление?", "Когда для целевых элементов важно более полное разложение упорных минералов. Необходимость определяют по матрице и аналитической задаче."], ["Можно ли анализировать технологические растворы и уголь?", "Да, для таких материалов предусмотрены специальные схемы. Укажите состав материала, целевые элементы и ожидаемые концентрации."]]
     },
     kg: {
-      lead: "Геологиялык чалгындоо жана технологиялык материалдар үчүн ICP-MS жана ICP-AES көп элементтүү пакеттери. Ажыратуу ыкмасы жыйынтык элементтин кайсы бөлүгүн көрсөтөрүн аныктайт.",
-      overviewTitle: "Минералогияга жараша ажыратуу ыкмасын тандоо",
+      lead: "Кен менен тоо тектеринин элементтик курамын Zetium Minerals спектрометринде WD XRF ыкмасы менен аныктайбыз. Аз жана өтө аз концентрациялар үчүн ICP-MS жана ICP-AES талдоо ыкмаларын тандайбыз.",
+      overviewTitle: "Кен менен тоо тектеринин элементтик курамы",
       overview: ["Материалдын түрү, максаттуу жана индикатор элементтер талдоо схемасын аныктайт. SAEL ICP-MS жана ICP-AES менен 46 элементке арналган ультраиз пакеттерин, ошондой эле ICP-AES менен 35 элементке арналган из пакеттерин сунуштайт.", "Көпчүлүк геологиялык матрицаларда падыша арагы менен алынган жыйынтык элементтин эриген бөлүгүн мүнөздөйт. Төрт кислота менен ажыратуу толукка жакын, бирок кыйын эрүүчү минералдар үчүн балкытуу талап кылынышы мүмкүн. Пакет тандоодо бул чектөөлөр эске алынат."],
       facts: [["46 элемент", "ультраиз пакеттери"], ["35 элемент", "ICP-AES из пакеттери"], ["1 гдан", "сүрөттөлгөн пакеттердин аналитикалык навескасы"]],
-      methodsTitle: "Ажыратуу жана өлчөө ыкмалары",
+      methodsTitle: "Рентген-флуоресценттик жана плазмалык талдоо ыкмалары",
       methods: [
+        {title:"Толкун узундугу боюнча дисперсиялык рентген-флуоресценттик талдоо (WD XRF)", text:"Malvern Panalytical B.V. компаниясынын Zetium спектрометринин Minerals версиясы тоо-кен жана геология тармагына арналган. Негизги оксиддерди аныктоо үчүн силикат үлгүсүн литий бораты менен балкытып, алынган айнек дискти талдайбыз."},
         {title:"Падыша арагы · ICP-MS / ICP-AES", text:"Керн жана тоо тектериндеги элементтерди ультраиз деңгээлде аныктоо үчүн. Көптөгөн сульфиддерди, оксиддерди жана карбонаттарды жакшы эритет, бирок силикаттарды жана кыйын эрүүчү оксиддерди толук эритпейт."},
         {title:"Төрт кислота · ICP-MS / ICP-AES", text:"Геологиялык материалдардын көпчүлүк минералдарын эритет. Барит жана сейрек жер элементтеринин, калайдын, вольфрамдын айрым туруктуу минералдары үчүн башка даярдоо талап кылынышы мүмкүн."},
         {title:"ICP-AES из пакеттери", text:"35 элементтүү пакеттер падыша арагы жана төрт кислота менен ажыратуу варианттарында бар. Төмөн камтуудагы минералдашкан материалдар үчүн өзүнчө схемалар да каралган."},
@@ -172,12 +174,13 @@ window.saelServiceContent = {
       faq: [["Падыша арагы элементтин жалпы камтуусун береби?", "Көп матрицаларда жыйынтык эриген бөлүктү көрсөтөт. Ажыратуунун толуктугу минералогияга жана конкреттүү элементке жараша болот."], ["Балкытуу качан керек?", "Максаттуу элементтер үчүн туруктуу минералдарды толугураак ажыратуу маанилүү болгондо. Керектүүлүк матрицага жана тапшырмага жараша аныкталат."], ["Технологиялык эритмелерди жана көмүрдү талдоого болобу?", "Ооба, мындай материалдар үчүн атайын схемалар бар. Курамын, максаттуу элементтерди жана күтүлгөн концентрацияларды көрсөтүңүз."]]
     },
     en: {
-      lead: "ICP-MS and ICP-AES multi-element packages for exploration and process materials. The digestion determines which fraction of an element the result represents.",
-      overviewTitle: "Choose the digestion to match the mineralogy",
+      lead: "We measure the elemental composition of ores and rocks by wavelength dispersive X-ray fluorescence (WD XRF) on the Zetium Minerals spectrometer. ICP-MS and ICP-AES packages are available for trace and ultra-trace elements.",
+      overviewTitle: "Elemental composition of rocks and ores",
       overview: ["Material type, target elements and pathfinder elements guide method selection. SAEL offers 46-element ultra-trace packages using ICP-MS and ICP-AES, and 35-element trace packages using ICP-AES.", "For many geological matrices, aqua regia results represent the extractable fraction. Four-acid digestion is near-total, but resistant minerals may require fusion. These limitations matter when selecting a package."],
       facts: [["46 elements", "ultra-trace packages"], ["35 elements", "ICP-AES trace packages"], ["from 1 g", "analytical charge for described packages"]],
-      methodsTitle: "Digestion and measurement methods",
+      methodsTitle: "X-ray fluorescence and plasma spectrometry",
       methods: [
+        {title:"Wavelength dispersive X-ray fluorescence (WD XRF)", text:"The Minerals edition of the Zetium spectrometer from Malvern Panalytical B.V. is designed for mining and geological applications. For whole-rock major oxide analysis, the sample is fused with lithium borate and the resulting glass disc is analysed."},
         {title:"Aqua regia · ICP-MS / ICP-AES", text:"For ultra-trace elements in core and rock. It effectively extracts many sulphides, oxides and carbonates, but does not fully dissolve silicates and resistant oxides."},
         {title:"Four acids · ICP-MS / ICP-AES", text:"Dissolves most minerals in geological materials. Barite and some resistant rare-earth, tin and tungsten minerals may require another preparation route."},
         {title:"ICP-AES trace packages", text:"35-element packages are available with aqua regia and four-acid digestion. Separate analytical schemes also address low-grade mineralized materials."},
@@ -197,7 +200,7 @@ window.saelServiceContent = {
     ru: {
       lead: "Лабораторные программы для оценки извлечения и выбора технологических параметров: бутылочное и колонное выщелачивание, гравитационное концентрирование и флотация.",
       overviewTitle: "Испытания, которые помогают выбрать дальнейшую программу",
-      overview: ["Начальный тест позволяет оценить наличие цианируемого золота и определить, какие исследования нужны дальше. Программа формируется под руду и цель проекта: от первичной оценки до изучения влияния крупности, концентрации реагента и природных сорбентов.", "Лабораторная база включает бутылочные агитаторы, колонны для перколяционного выщелачивания, концентратор Knelson и флотационное оборудование Svedala. Объём материала и подготовку согласуют до отправки."],
+      overview: ["Начальный тест позволяет оценить наличие цианируемого золота и определить, какие исследования нужны дальше. Программа формируется под руду и цель проекта: от первичной оценки до изучения влияния крупности, концентрации реагента и природных сорбентов.", "Для выщелачивания используют бутылочные агитаторы и перколяционные колонны. До отправки образцов согласуйте с лабораторией массу материала и степень измельчения для выбранного испытания."],
       facts: [["BR", "программы бутылочного выщелачивания"], ["обычно 72 ч", "продолжительность начального теста"], ["от 100 г", "навеска для бутылочного теста"]],
       methodsTitle: "Направления испытаний",
       methods: [
@@ -205,7 +208,8 @@ window.saelServiceContent = {
         {title:"Крупность и распределение золота", text:"Первичный тест рекомендуется проводить на перемешанной пульпе с 90% материала мельче 0,075 мм. Ситовой анализ помогает оценивать распределение и извлечение золота по классам крупности."},
         {title:"Расширенная программа BR", text:"Может включать подготовку руды, физические свойства, первичную оценку выщелачивания, влияние крупности и концентрации NaCN, а также исследование эффекта Preg Robbing."},
         {title:"Колонное выщелачивание", text:"Перколяционные тесты включают подготовку пробы и выщелачивание в колонне. Объём и крупность материала, режим и программа наблюдений определяются для проекта."},
-        {title:"Гравитация и флотация", text:"Гравитационное концентрирование на Knelson и флотационные тесты на лабораторном оборудовании Svedala включаются в согласованную программу технологических исследований."}
+        {title:"Флотация на машинах Outotec и Denver", text:"Флотационные испытания показывают, какая доля полезного компонента переходит в концентрат при выбранном режиме. По результатам сравнивают варианты обогащения руды."},
+        {title:"Гравитационное обогащение на концентраторе Кнельсона", text:"Центробежный концентратор Кнельсона (Knelson) выделяет тяжёлую фракцию. Испытание помогает оценить извлечение свободного золота гравитационным методом."}
       ],
       sampleTags: ["Руды", "Материал для колонных тестов", "Подготовленные пульпы", "Технологические продукты"],
       requirements: ["Опишите руду, минералогию, предполагаемый процесс и цель испытаний.", "Передайте имеющиеся анализы и сведения о подготовке материала.", "Согласуйте общую массу, крупность и число опытов — 100 г относится только к отдельной навеске бутылочного теста.", "Утвердите программу, перечень анализов, отчётность и срок до начала работ."],
@@ -216,7 +220,7 @@ window.saelServiceContent = {
     kg: {
       lead: "Бөлүп алууну баалоо жана технологиялык параметрлерди тандоо үчүн лабораториялык программалар: бөтөлкө жана колонкада эритүү, гравитациялык байытуу жана флотация.",
       overviewTitle: "Кийинки программаны тандоого жардам берген сыноолор",
-      overview: ["Баштапкы тест цианидде эрүүчү алтындын бар экенин баалап, кийинки изилдөөлөрдү тандоого жардам берет. Программа рудага жана долбоордун максатына ылайык түзүлөт: алгачкы баалоодон тартып майдалыктын, реагент концентрациясынын жана табигый сорбенттердин таасирине чейин.", "Лабораториялык базага бөтөлкө агитаторлору, перколяциялык эритүү колонкалары, Knelson концентратору жана Svedala флотация жабдуулары кирет. Материалдын көлөмү жана даярдалышы жөнөтүүдөн мурда макулдашылат."],
+      overview: ["Баштапкы тест цианидде эрүүчү алтындын бар экенин баалап, кийинки изилдөөлөрдү тандоого жардам берет. Программа рудага жана долбоордун максатына ылайык түзүлөт: алгачкы баалоодон тартып майдалыктын, реагент концентрациясынын жана табигый сорбенттердин таасирине чейин.", "Эритүү сыноолорунда бөтөлкө аралаштыргычтары жана перколяциялык колонкалар колдонулат. Үлгүлөрдү жөнөтөр алдында материалдын массасын жана майдалоо даражасын лаборатория менен макулдашыңыз."],
       facts: [["BR", "бөтөлкөдө эритүү программалары"], ["адатта 72 саат", "баштапкы тесттин узактыгы"], ["100 гдан", "бөтөлкө тести үчүн навеска"]],
       methodsTitle: "Сыноолордун багыттары",
       methods: [
@@ -224,7 +228,8 @@ window.saelServiceContent = {
         {title:"Майдалык жана алтындын таралышы", text:"Алгачкы тестти 90% бөлүгү 0,075 ммден майда аралаштырылган пульпада жүргүзүү сунушталат. Ситалык талдоо алтындын өлчөм класстары боюнча таралышын жана бөлүнүп алынышын баалоого жардам берет."},
         {title:"Кеңейтилген BR программасы", text:"Руданы даярдоону, физикалык касиеттерин, эритүүнү баштапкы баалоону, майдалыктын жана NaCN концентрациясынын таасирин, ошондой эле Preg Robbing эффектин изилдөөнү камтышы мүмкүн."},
         {title:"Колонкада эритүү", text:"Перколяциялык тесттер үлгүнү даярдоону жана колонкада эритүүнү камтыйт. Материалдын көлөмү, майдалыгы, режим жана байкоо программасы долбоор үчүн аныкталат."},
-        {title:"Гравитация жана флотация", text:"Knelson менен гравитациялык байытуу жана Svedala лабораториялык жабдуусунда флотациялык тесттер макулдашылган технологиялык изилдөө программасына киргизилет."}
+        {title:"Outotec жана Denver машиналарындагы флотация", text:"Флотациялык сыноо тандалган режимде пайдалуу компоненттин канча бөлүгү концентратка өтөрүн көрсөтөт. Жыйынтыктар руда байытуунун ар кандай режимдерин салыштырууга жардам берет."},
+        {title:"Кнельсон концентраторунда гравитациялык байытуу", text:"Кнельсон (Knelson) борбордон четтөөчү концентратору оор фракцияны бөлүп алат. Сыноо эркин алтынды гравитациялык ыкма менен канчалык бөлүп алууга болорун баалоого жардам берет."}
       ],
       sampleTags: ["Руда", "Колонка тесттерине материал", "Даяр пульпалар", "Технологиялык продуктулар"],
       requirements: ["Руданы, минералогияны, күтүлгөн процессти жана сыноонун максатын сүрөттөңүз.", "Бар болгон талдоолорду жана материалдын даярдалышы тууралуу маалыматты бериңиз.", "Жалпы массаны, майдалыкты жана тажрыйбалардын санын макулдашыңыз: 100 г өзүнчө бөтөлкө тестинин навескасына гана тиешелүү.", "Иш башталганга чейин программаны, талдоолорду, отчеттуулукту жана мөөнөттү бекитиңиз."],
@@ -235,7 +240,7 @@ window.saelServiceContent = {
     en: {
       lead: "Laboratory programs to assess recovery and process parameters: bottle-roll and column leaching, gravity concentration and flotation.",
       overviewTitle: "Tests that guide the next stage of investigation",
-      overview: ["An initial test helps assess cyanide-extractable gold and select further work. Programs are designed around the ore and objective, from initial evaluation to the effects of particle size, reagent concentration and natural gold sorbents.", "The laboratory has bottle agitators, percolation leach columns, a Knelson concentrator and Svedala flotation equipment. Material quantity and preparation are agreed before shipment."],
+      overview: ["An initial test helps assess cyanide-extractable gold and select further work. Programs are designed around the ore and objective, from initial evaluation to the effects of particle size, reagent concentration and natural gold sorbents.", "Bottle agitators and percolation columns are used for leach tests. Before shipping samples, agree the sample mass and grind size for the chosen test with the laboratory."],
       facts: [["BR", "bottle-roll leach programs"], ["typically 72 h", "initial test duration"], ["from 100 g", "charge for a bottle-roll test"]],
       methodsTitle: "Testing capabilities",
       methods: [
@@ -243,7 +248,8 @@ window.saelServiceContent = {
         {title:"Particle size and gold distribution", text:"An initial test is recommended on a blended pulp with 90% passing 0.075 mm. Screen analysis helps assess gold distribution and recovery by size fraction."},
         {title:"Extended BR program", text:"May include ore preparation, physical properties, initial leach assessment, effects of particle size and NaCN concentration, and investigation of preg-robbing behavior."},
         {title:"Column leaching", text:"Percolation tests include sample preparation and column leaching. Material quantity, particle size, operating conditions and monitoring are set for the project."},
-        {title:"Gravity and flotation", text:"Knelson gravity concentration and flotation tests using Svedala laboratory equipment can form part of the agreed metallurgical program."}
+        {title:"Flotation on Outotec and Denver machines", text:"Flotation tests measure the share of the target component recovered in the concentrate under the chosen operating conditions. The results help compare ore treatment options."},
+        {title:"Gravity concentration with a Knelson concentrator", text:"The centrifugal concentrator separates the heavy fraction. A Knelson test helps assess how much free gold can be recovered by gravity."}
       ],
       sampleTags: ["Ore", "Column-test material", "Prepared pulps", "Process products"],
       requirements: ["Describe the ore, mineralogy, proposed process and testing objective.", "Provide existing analyses and preparation information.", "Agree total mass, particle size and number of tests: 100 g refers only to an individual bottle-roll charge.", "Approve the program, supporting analyses, reporting and turnaround before work begins."],
@@ -261,7 +267,8 @@ window.saelServiceContent = {
       facts: [["Вода · почва", "материалы экологического мониторинга"], ["ICP-MS · ICP-AES", "инструментальный анализ элементов"], ["ABA · NAG", "статические испытания ARD"]],
       methodsTitle: "Объекты и аналитические подходы",
       methods: [
-        {title:"Вода", text:"Выбор показателей может включать физико-химические параметры, ионы и металлы. Для программы применяются методы мокрой химии, ICP-AES, ICP-MS и ионной хроматографии."},
+        {title:"GC-MS · органические соединения", text:"Для анализа проб окружающей среды SAEL использует газовый хроматограф с масс-спектрометром PerkinElmer (GC-MS). Укажите в заявке материал пробы и интересующие соединения, чтобы лаборатория согласовала метод и условия отбора."},
+        {title:"Вода", text:"Выбор показателей может включать физико-химические параметры, ионы и металлы. Для программы применяются методы мокрой химии, ICP-AES, ICP-MS и ионной хроматографии. Лабораторную воду для приготовления растворов получают на системе очистки Merck Millipore."},
         {title:"Почвы и пыль на фильтрах", text:"Исследования поддерживают оценку состояния окружающей среды и промышленный мониторинг. Перечень показателей и подготовку выбирают по типу материала."},
         {title:"Кислотный дренаж", text:"Для прогнозирования ARD предусмотрены статические тесты ABA и NAG. Они включаются в программу оценки свойств материала по согласованному заданию."},
         {title:"Уран", text:"Для определения урана согласуют материал, ожидаемую концентрацию и аналитический пакет. Необходимые условия подготовки зависят от матрицы."},
@@ -280,7 +287,8 @@ window.saelServiceContent = {
       facts: [["Суу · топурак", "экологиялык мониторинг материалдары"], ["ICP-MS · ICP-AES", "элементтерди инструменталдык талдоо"], ["ABA · NAG", "ARD статикалык сыноолору"]],
       methodsTitle: "Объекттер жана аналитикалык ыкмалар",
       methods: [
-        {title:"Суу", text:"Көрсөткүчтөргө физикалык-химиялык параметрлер, иондор жана металлдар кириши мүмкүн. Программада нымдуу химия, ICP-AES, ICP-MS жана иондук хроматография колдонулат."},
+        {title:"GC-MS · органикалык кошулмалар", text:"SAEL айлана-чөйрөдөн алынган үлгүлөрдү талдоо үчүн PerkinElmer газ хроматографын масс-спектрометр менен бирге колдонот (GC-MS). Ыкманы жана үлгү алуу шарттарын макулдашуу үчүн өтүнмөдө материалды жана аныкталуучу кошулмаларды көрсөтүңүз."},
+        {title:"Суу", text:"Көрсөткүчтөргө физикалык-химиялык параметрлер, иондор жана металлдар кириши мүмкүн. Программада нымдуу химия, ICP-AES, ICP-MS жана иондук хроматография колдонулат. Эритмелерди даярдоого керектүү лабораториялык суу Merck Millipore системасында тазаланат."},
         {title:"Топурак жана фильтрлердеги чаң", text:"Изилдөөлөр айлана-чөйрөнүн абалын баалоону жана өндүрүштүк мониторингди колдойт. Көрсөткүчтөр жана даярдоо материалдын түрүнө жараша тандалат."},
         {title:"Кислоталык дренаж", text:"ARDни болжолдоо үчүн ABA жана NAG статикалык тесттери каралган. Алар макулдашылган тапшырма боюнча материалдын касиеттерин баалоо программасына киргизилет."},
         {title:"Уран", text:"Уранды аныктоо үчүн материал, күтүлгөн концентрация жана аналитикалык пакет макулдашылат. Даярдоо шарттары матрицага жараша болот."},
@@ -299,7 +307,8 @@ window.saelServiceContent = {
       facts: [["Water · soil", "environmental monitoring materials"], ["ICP-MS · ICP-AES", "instrumental elemental analysis"], ["ABA · NAG", "static ARD testing"]],
       methodsTitle: "Materials and analytical approaches",
       methods: [
-        {title:"Water", text:"Programs may include physicochemical parameters, ions and metals. Methods include wet chemistry, ICP-AES, ICP-MS and ion chromatography."},
+        {title:"GC-MS · organic compounds", text:"SAEL analyses environmental samples by gas chromatography–mass spectrometry (GC-MS) using a PerkinElmer instrument. Specify the sample matrix and compounds of interest in your request so the laboratory can confirm the method and sampling requirements."},
+        {title:"Water", text:"Programs may include physicochemical parameters, ions and metals. Methods include wet chemistry, ICP-AES, ICP-MS and ion chromatography. A Merck Millipore water purification system supplies laboratory water for preparing solutions."},
         {title:"Soils and dust on filters", text:"Testing supports environmental assessment and industrial monitoring. The analyte suite and preparation depend on the material."},
         {title:"Acid rock drainage", text:"Static ABA and NAG tests are available for ARD prediction. They form part of a material assessment program under an agreed specification."},
         {title:"Uranium", text:"The material, expected concentration and analytical package are agreed for uranium determination. Preparation requirements depend on the matrix."},

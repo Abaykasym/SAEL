@@ -50,10 +50,32 @@ function menuMarkup(items, lang, extra = "") {
     return '<a href="' + esc(href.startsWith("#") ? "index.html" + href : href) + '"' + (item.target === "_blank" ? ' target="_blank" rel="noopener noreferrer"' : "") + ">" + esc(label) + "</a>";
   }).join("") + extra;
 }
+function equipmentMarkup(items, lang, about = false) {
+  const stockNames = {
+    "Спектрофотометры": { kg: "Спектрофотометрлер", en: "Spectrophotometers" },
+    "Лабораторные весы": { kg: "Лабораториялык таразалар", en: "Laboratory balances" },
+    "Электронные весы": { kg: "Электрондук таразалар", en: "Electronic balances" }
+  };
+  const catalogue = { ru: "Каталог производителя ↗", kg: "Өндүрүүчүнүн каталогу ↗", en: "Manufacturer’s catalogue ↗" };
+  return items.filter(item => live(item) && (about || item.showOnHome !== false)).map(item => {
+    const photo = siteImagePath(item.image);
+    const link = /^https?:\/\//i.test(item.url || "") && webLink(item.url);
+    const css = (about ? "about-equipment-card" : "equipment-card") + (item.id === "equipment-zetium" ? " equipment-featured" : "");
+    const description = esc(text(item.description, lang));
+    return '<article class="' + css + '"><div class="equipment-copy">'
+      + (item.type && item.type !== item.model ? '<span class="equip-index">' + esc(text(item.type, lang)) + '</span>' : "")
+      + '<h3>' + esc(stockNames[item.model]?.[lang] || text(item.model, lang)) + '</h3>'
+      + (item.manufacturer ? '<p>' + esc(stockNames[item.manufacturer]?.[lang] || item.manufacturer) + '</p>' : "")
+      + (about ? '<small>' + description + '</small>' : '<div class="equip-rule"></div><span class="equip-purpose">' + description + '</span>')
+      + (link ? '<a class="text-link equipment-product-link" href="' + esc(link) + '">' + catalogue[lang] + '</a>' : "")
+      + '</div>' + (photo ? '<img class="equipment-photo" src="' + esc(photo) + '" alt=""'
+        + (photo === "/assets/source-sael/photos/zetium-minerals.webp" ? ' width="774" height="1089"' : "")
+        + ' loading="lazy" decoding="async">' : "") + '</article>';
+  }).join("");
+}
 function collectionMarkup(content,lang) {
   return {
-    "equipment-grid": content.equipment.filter(i => live(i) && i.showOnHome !== false).map(i =>
-      '<article class="equipment-card"><span class="equip-index">' + esc(i.type) + '</span><h3>' + esc(i.model) + '</h3><p>' + esc(i.manufacturer) + '</p><div class="equip-rule"></div><span class="equip-purpose">' + esc(text(i.description,lang)) + '</span></article>').join(""),
+    "equipment-grid": equipmentMarkup(content.equipment, lang),
     "certificate-grid": content.documents.filter(i => live(i) && webLink(i.url)).map(i => {
       const title = esc(text(i.title,lang)), url = esc(i.url);
       const image = /\.(?:png|jpe?g|webp)(?:[?#]|$)/i.test(i.url) ? '<img src="' + url + '" alt="' + title + '" loading="lazy">' : '<span class="cms-document-icon">PDF</span>';
@@ -204,13 +226,14 @@ function render(html, content, page, lang, indexed, measurementId, revision) {
       "company-overview":[about.overviewTitle,about.overview],
       "company-history":[about.historyTitle,about.timeline?.map(row => row.slice(0,2).join(" · "))],
       "company-services":[about.capabilitiesTitle,about.capabilities?.map(row => row.slice(0,2).join(" · "))],
-      equipment:[about.equipmentTitle,content.equipment.filter(live).map(i => [i.type,i.model,i.manufacturer,text(i.description,lang)].filter(Boolean).join(" · "))],
+      equipment:[about.equipmentTitle,[about.equipmentIntro]],
       "company-quality":[about.qualityTitle,[about.qualityText,...(about.qualityBullets || [])]],
       "company-next":[about.ctaTitle,[about.ctaText]]
     };
     fill("about-content",sections.filter(live).map(s => {
       const id = s.targetId || s.id, part = aboutParts[id] || [text(s.title,lang),[]];
-      return '<section class="service-body-section" id="' + esc(id) + '"><div class="wrap"><h2>' + esc(part[0]) + '</h2>' + (part[1] || []).filter(Boolean).map(p => "<p>"+esc(p)+"</p>").join("") + blockMarkup(s.blocks,lang) + '</div></section>';
+      const inventory = id === "equipment" ? '<div class="about-equipment-grid">' + equipmentMarkup(content.equipment, lang, true) + '</div>' : "";
+      return '<section class="service-body-section" id="' + esc(id) + '"><div class="wrap"><h2>' + esc(part[0]) + '</h2>' + (part[1] || []).filter(Boolean).map(p => "<p>"+esc(p)+"</p>").join("") + inventory + blockMarkup(s.blocks,lang) + '</div></section>';
     }).join(""));
   } else {
     fill("main", '<section class="cms-section"><div class="wrap"><h1>' + esc(text(page.title,lang)) + "</h1><p>" + esc(text(page.description,lang)) + "</p>" + blockMarkup(page.blocks,lang) + sections.filter(live).map(s=>blockMarkup(s.blocks,lang)).join("") + "</div></section>");

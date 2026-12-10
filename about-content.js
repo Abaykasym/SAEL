@@ -23,7 +23,7 @@ window.saelAboutContent = {
       ["Металлургические испытания", "Исследования извлечения и технологических параметров."]
     ],
     equipmentTitle: "Аналитическая база",
-    equipmentIntro: "ICP-AES, ICP-MS, атомная абсорбция, ионная хроматография и спектрофотометрия дополняются оборудованием для подготовки и взвешивания проб.",
+    equipmentIntro: "Для элементного анализа руд и горных пород SAEL использует Zetium Minerals. В лаборатории также проводят хроматографический анализ проб окружающей среды, флотационные и гравитационные испытания руд.",
     qualityTitle: "Систематический контроль качества",
     qualityText: "Контрольные материалы и межлабораторные сравнения поддерживают качество аналитической работы.",
     qualityBullets: [
@@ -57,7 +57,7 @@ window.saelAboutContent = {
       ["Металлургиялык сыноолор", "Бөлүп алууну жана технологиялык параметрлерди изилдөө."]
     ],
     equipmentTitle: "Аналитикалык база",
-    equipmentIntro: "ICP-AES, ICP-MS, атомдук абсорбция, иондук хроматография жана спектрофотометрия үлгүлөрдү даярдоо жана таразага тартуу жабдуулары менен толукталат.",
+    equipmentIntro: "Рудалар менен тоо тектеринин элементтик курамын аныктоо үчүн SAEL Zetium Minerals спектрометрин колдонот. Лабораторияда айлана-чөйрөнүн үлгүлөрүнө хроматографиялык талдоо жүргүзүлүп, рудалар флотация жана гравитация ыкмалары менен сыналат.",
     qualityTitle: "Сапатты системалуу көзөмөлдөө",
     qualityText: "Контролдук материалдар жана лабораториялар аралык салыштыруулар аналитикалык иштин сапатын колдойт.",
     qualityBullets: [
@@ -91,7 +91,7 @@ window.saelAboutContent = {
       ["Metallurgical testing", "Studying recovery and process parameters."]
     ],
     equipmentTitle: "Analytical facilities",
-    equipmentIntro: "ICP-AES, ICP-MS, atomic absorption, ion chromatography and spectrophotometry are supported by sample preparation and weighing equipment.",
+    equipmentIntro: "SAEL uses the Zetium Minerals spectrometer for elemental analysis of ores and rocks. The laboratory also analyses environmental samples by chromatography and carries out flotation and gravity concentration tests on ores.",
     qualityTitle: "Systematic quality control",
     qualityText: "Control materials and interlaboratory comparisons support the quality of analytical work.",
     qualityBullets: [

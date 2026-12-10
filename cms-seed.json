@@ -80,7 +80,7 @@
       "quality.step3": "Межлабораторные сравнения",
       "equipment.eyebrow": "Аналитическая база",
       "equipment.title": "Оборудование",
-      "equipment.intro": "Спектрометры ICP-AES и ICP-MS для многоэлементного анализа, следовых концентраций и экологических исследований.",
+      "equipment.intro": "Спектрометрия, хроматография и испытания на обогатимость помогают определить состав проб и подобрать способ переработки руды.",
       "equipment.p1": "Многоэлементный анализ металлов",
       "equipment.p2": "Одновременный анализ нескольких элементов",
       "equipment.p3": "Анализ следовых содержаний металлов",
@@ -240,6 +240,13 @@
       "aboutUi.ic": "Анализ ионов",
       "aboutUi.spectro": "Экологические исследования",
       "aboutUi.weighing": "Взвешивание образцов",
+      "rfq.discuss": "Обсудить заявку со специалистом",
+      "rfq.openChat": "Открыть переписку по заявке",
+      "rfq.shareNotice": "При нажатии специалист получит заявку, вложенное ТЗ, контакты и историю текущего чата. Готовое КП можно будет скачать в переписке.",
+      "rfq.chatFailed": "Заявка принята. Чат пока не удалось открыть. Попробуйте ещё раз.",
+      "rfq.chatMismatch": "У текущего диалога другой контакт. Начните новую беседу в чате и снова нажмите кнопку.",
+      "rfq.chatLinked": "Заявка уже передана. Откройте переписку в браузере, из которого вы её начали.",
+      "rfq.chatReady": "Заявка передана специалисту. Ответ появится в переписке.",
       "rfq.title": "Запрос коммерческого предложения",
       "rfq.analyses": "Исследования и объём работ",
       "rfq.help": "Выберите анализы и укажите объём для каждой позиции. Если метод ещё не выбран, опишите задачу или приложите ТЗ.",
@@ -337,7 +344,7 @@
       "quality.step3": "Лабораториялар аралык салыштыруу",
       "equipment.eyebrow": "Аналитикалык база",
       "equipment.title": "Жабдуулар",
-      "equipment.intro": "Көп элементтүү талдоо, из концентрациялары жана экологиялык изилдөөлөр үчүн ICP-AES жана ICP-MS спектрометрлери.",
+      "equipment.intro": "Спектрометрия, хроматография жана байытылуу сыноолору үлгүлөрдүн курамын аныктоого жана руданы иштетүү ыкмасын тандоого жардам берет.",
       "equipment.p1": "Металлдарды көп элементтүү анализдөө",
       "equipment.p2": "Бир нече элементти бир убакта анализдөө",
       "equipment.p3": "Металлдардын изи аз өлчөмүн анализдөө",
@@ -497,6 +504,13 @@
       "aboutUi.ic": "Иондорду талдоо",
       "aboutUi.spectro": "Экологиялык изилдөөлөр",
       "aboutUi.weighing": "Үлгүлөрдү таразага тартуу",
+      "rfq.discuss": "Өтүнмөнү адис менен талкуулоо",
+      "rfq.openChat": "Өтүнмө боюнча чатты ачуу",
+      "rfq.shareNotice": "Басканда өтүнмө, тиркелген техникалык тапшырма, байланыш маалыматтары жана учурдагы чаттын тарыхы адиске берилет. Даяр коммерциялык сунушту чаттан жүктөй аласыз.",
+      "rfq.chatFailed": "Өтүнмө кабыл алынды. Чатты ачуу мүмкүн болгон жок. Кайра аракет кылыңыз.",
+      "rfq.chatMismatch": "Учурдагы чатта башка байланыш маалыматы бар. Жаңы чат баштап, баскычты кайра басыңыз.",
+      "rfq.chatLinked": "Өтүнмө мурда берилген. Чатты ал башталган браузерден ачыңыз.",
+      "rfq.chatReady": "Өтүнмө адиске берилди. Жооп чатта көрүнөт.",
       "rfq.title": "Коммерциялык сунушка өтүнмө",
       "rfq.analyses": "Изилдөөлөр жана иштин көлөмү",
       "rfq.help": "Анализдерди тандап, ар бири үчүн көлөмүн көрсөтүңүз. Эгер ыкманы тандай элек болсоңуз, тапшырмаңызды жазыңыз же техникалык тапшырманы тиркеңиз.",
@@ -594,7 +608,7 @@
       "quality.step3": "Interlaboratory comparisons",
       "equipment.eyebrow": "Analytical capability",
       "equipment.title": "Equipment",
-      "equipment.intro": "ICP-AES and ICP-MS spectrometers for multi-element, trace-level and environmental analysis.",
+      "equipment.intro": "Spectrometry, chromatography and mineral processing tests help determine sample composition and select methods for treating ore.",
       "equipment.p1": "Multi-element metals analysis",
       "equipment.p2": "Simultaneous multi-element analysis",
       "equipment.p3": "Trace metal analysis",
@@ -754,6 +768,13 @@
       "aboutUi.ic": "Ion analysis",
       "aboutUi.spectro": "Environmental analysis",
       "aboutUi.weighing": "Sample weighing",
+      "rfq.discuss": "Discuss this request with a specialist",
+      "rfq.openChat": "Open the quotation conversation",
+      "rfq.shareNotice": "Selecting this option shares your request, specifications, contact details and current chat history with the specialist. You can download the completed quotation in the chat.",
+      "rfq.chatFailed": "Your request was received. The chat could not be opened. Please try again.",
+      "rfq.chatMismatch": "The current chat has different contact details. Start a new conversation, then select this option again.",
+      "rfq.chatLinked": "This request is already in a conversation. Open the chat in the browser where you started it.",
+      "rfq.chatReady": "Your request has been shared with the specialist. Their reply will appear in the chat.",
       "rfq.title": "Request a quotation",
       "rfq.analyses": "Analyses and quantities",
       "rfq.help": "Select analyses and enter the quantity for each. If you need help choosing a method, describe the task or attach your specifications.",
@@ -895,9 +916,9 @@
         "en": "Element suites for exploration and metallurgical applications."
       },
       "method": {
-        "ru": "На текущих страницах описаны aqua regia, четырёхкислотное разложение, ICP-AES и ICP-MS. Выбор зависит от минералогии и элементов.",
-        "kg": "Учурдагы барактарда aqua regia, төрт кислота менен ажыратуу, ICP-AES жана ICP-MS көрсөтүлгөн. Тандоо минералогияга жана элементтерге жараша болот.",
-        "en": "Current pages describe aqua regia, four-acid digestion, ICP-AES and ICP-MS. Selection depends on mineralogy and target elements."
+        "ru": "Для элементного анализа руд и горных пород применяют WD XRF на Zetium Minerals. Другие методы включают ICP-AES и ICP-MS после разложения царской водкой или четырьмя кислотами. Выбор зависит от материала и определяемых элементов.",
+        "kg": "Рудалар менен тоо тектеринин элементтик курамын Zetium Minerals аспабында WD XRF ыкмасы менен аныкташат. Үлгүнү падыша арагында же төрт кислотада ажыраткандан кийин ICP-AES жана ICP-MS ыкмалары да колдонулат. Ыкма материалга жана аныкталуучу элементтерге жараша тандалат.",
+        "en": "WD XRF on the Zetium Minerals spectrometer is used for elemental analysis of ores and rocks. Other methods include ICP-AES and ICP-MS following aqua regia or four-acid digestion. Method selection depends on the material and target elements."
       },
       "samples": {
         "ru": "Керн, порода, руда, концентрат и металлургические материалы по согласованной методике.",
@@ -937,9 +958,9 @@
         "en": "Laboratory studies to assess recovery and metallurgical performance."
       },
       "method": {
-        "ru": "На сайте указаны бутылочное и колонное выщелачивание, гравитационные тесты на Knelson и флотационные испытания.",
-        "kg": "Сайтта бөтөлкө жана колонкада эритүү, Knelson менен гравитациялык жана флотациялык сыноолор көрсөтүлгөн.",
-        "en": "The current website lists bottle and column leaching, Knelson gravity tests and flotation testing."
+        "ru": "Испытания включают бутылочное и колонное выщелачивание, флотацию на машинах Outotec и Denver и гравитационное обогащение на концентраторе Кнельсона.",
+        "kg": "Сыноолорго бөтөлкөдө жана колоннада эритип бөлүп алуу, Outotec жана Denver машиналарында флотациялоо жана Кнельсон концентраторунда гравитациялык байытуу кирет.",
+        "en": "Tests include bottle and column leaching, flotation in Outotec and Denver machines, and gravity concentration using a Knelson concentrator."
       },
       "samples": {
         "ru": "Руды, концентраты, активированный уголь, растворы и другие технологические материалы.",
@@ -979,9 +1000,9 @@
         "en": "Water, soil and dust-on-filter analysis for environmental monitoring."
       },
       "method": {
-        "ru": "На сайте упомянуты классические химические методы, ICP-AES, ICP-MS, ионная хроматография и статические тесты ARD.",
-        "kg": "Сайтта классикалык химиялык методдор, ICP-AES, ICP-MS, иондук хроматография жана ARD статикалык тесттери көрсөтүлгөн.",
-        "en": "Current pages mention classical wet chemistry, ICP-AES, ICP-MS, ion chromatography and static ARD tests."
+        "ru": "Пробы окружающей среды исследуют методом GC-MS на приборе PerkinElmer. Также применяют химические методы, ICP-AES, ICP-MS, ионную хроматографию и статические тесты ARD.",
+        "kg": "Айлана-чөйрөнүн үлгүлөрүн PerkinElmer аспабында GC-MS ыкмасы менен талдашат. Химиялык ыкмалар, ICP-AES, ICP-MS, иондук хроматография жана статикалык ARD сыноолору да колдонулат.",
+        "en": "Environmental samples are analysed by GC-MS on a PerkinElmer instrument. Other methods include wet chemistry, ICP-AES, ICP-MS, ion chromatography and static ARD tests."
       },
       "samples": {
         "ru": "Вода, почва, пыль на фильтрах; другие материалы — по предварительному согласованию.",
@@ -4156,8 +4177,8 @@
     "multi-element": {
       "sourceUrl": "https://sael.kg/ru/services/multi-element/",
       "ru": {
-        "lead": "Многоэлементные пакеты ICP-MS и ICP-AES для геологоразведки и технологических материалов. Выбор разложения определяет, какую часть элемента показывает результат.",
-        "overviewTitle": "От минералогии — к подходящему разложению",
+        "lead": "Определяем элементный состав руд и горных пород методом WD XRF на спектрометре Zetium Minerals. Для следовых и ультраследовых содержаний подбираем пакеты ICP-MS и ICP-AES.",
+        "overviewTitle": "Элементный состав горных пород и руд",
         "overview": [
           "Тип материала, целевые элементы и элементы-индикаторы определяют аналитическую схему. SAEL предлагает ультраследовые пакеты на 46 элементов с ICP-MS и ICP-AES, а также следовые пакеты на 35 элементов с ICP-AES.",
           "Для большинства геологических матриц царско-водочный результат характеризует извлекаемую часть элемента. Четырёхкислотное разложение близко к полному, но упорные минералы могут потребовать сплавления. При выборе пакета учитывают эти ограничения."
@@ -4176,8 +4197,12 @@
             "аналитическая навеска описанных пакетов"
           ]
         ],
-        "methodsTitle": "Методы разложения и измерения",
+        "methodsTitle": "Рентгенофлуоресцентный и плазменные методы",
         "methods": [
+          {
+            "title": "Волнодисперсионный рентгенофлуоресцентный анализ (WD XRF)",
+            "text": "Спектрометр Zetium компании Malvern Panalytical B.V. в версии Minerals предназначен для горно-геологической отрасли. Для силикатного анализа основных оксидов образец сплавляют с боратом лития и анализируют полученный стеклянный диск."
+          },
           {
             "title": "Царская водка · ICP-MS / ICP-AES",
             "text": "Для ультраследового определения элементов в керне и породах. Хорошо извлекает многие сульфиды, оксиды и карбонаты, но не обеспечивает полного растворения силикатов и упорных оксидов."
@@ -4235,8 +4260,8 @@
         ]
       },
       "kg": {
-        "lead": "Геологиялык чалгындоо жана технологиялык материалдар үчүн ICP-MS жана ICP-AES көп элементтүү пакеттери. Ажыратуу ыкмасы жыйынтык элементтин кайсы бөлүгүн көрсөтөрүн аныктайт.",
-        "overviewTitle": "Минералогияга жараша ажыратуу ыкмасын тандоо",
+        "lead": "Кен менен тоо тектеринин элементтик курамын Zetium Minerals спектрометринде WD XRF ыкмасы менен аныктайбыз. Аз жана өтө аз концентрациялар үчүн ICP-MS жана ICP-AES талдоо ыкмаларын тандайбыз.",
+        "overviewTitle": "Кен менен тоо тектеринин элементтик курамы",
         "overview": [
           "Материалдын түрү, максаттуу жана индикатор элементтер талдоо схемасын аныктайт. SAEL ICP-MS жана ICP-AES менен 46 элементке арналган ультраиз пакеттерин, ошондой эле ICP-AES менен 35 элементке арналган из пакеттерин сунуштайт.",
           "Көпчүлүк геологиялык матрицаларда падыша арагы менен алынган жыйынтык элементтин эриген бөлүгүн мүнөздөйт. Төрт кислота менен ажыратуу толукка жакын, бирок кыйын эрүүчү минералдар үчүн балкытуу талап кылынышы мүмкүн. Пакет тандоодо бул чектөөлөр эске алынат."
@@ -4255,8 +4280,12 @@
             "сүрөттөлгөн пакеттердин аналитикалык навескасы"
           ]
         ],
-        "methodsTitle": "Ажыратуу жана өлчөө ыкмалары",
+        "methodsTitle": "Рентген-флуоресценттик жана плазмалык талдоо ыкмалары",
         "methods": [
+          {
+            "title": "Толкун узундугу боюнча дисперсиялык рентген-флуоресценттик талдоо (WD XRF)",
+            "text": "Malvern Panalytical B.V. компаниясынын Zetium спектрометринин Minerals версиясы тоо-кен жана геология тармагына арналган. Негизги оксиддерди аныктоо үчүн силикат үлгүсүн литий бораты менен балкытып, алынган айнек дискти талдайбыз."
+          },
           {
             "title": "Падыша арагы · ICP-MS / ICP-AES",
             "text": "Керн жана тоо тектериндеги элементтерди ультраиз деңгээлде аныктоо үчүн. Көптөгөн сульфиддерди, оксиддерди жана карбонаттарды жакшы эритет, бирок силикаттарды жана кыйын эрүүчү оксиддерди толук эритпейт."
@@ -4314,8 +4343,8 @@
         ]
       },
       "en": {
-        "lead": "ICP-MS and ICP-AES multi-element packages for exploration and process materials. The digestion determines which fraction of an element the result represents.",
-        "overviewTitle": "Choose the digestion to match the mineralogy",
+        "lead": "We measure the elemental composition of ores and rocks by wavelength dispersive X-ray fluorescence (WD XRF) on the Zetium Minerals spectrometer. ICP-MS and ICP-AES packages are available for trace and ultra-trace elements.",
+        "overviewTitle": "Elemental composition of rocks and ores",
         "overview": [
           "Material type, target elements and pathfinder elements guide method selection. SAEL offers 46-element ultra-trace packages using ICP-MS and ICP-AES, and 35-element trace packages using ICP-AES.",
           "For many geological matrices, aqua regia results represent the extractable fraction. Four-acid digestion is near-total, but resistant minerals may require fusion. These limitations matter when selecting a package."
@@ -4334,8 +4363,12 @@
             "analytical charge for described packages"
           ]
         ],
-        "methodsTitle": "Digestion and measurement methods",
+        "methodsTitle": "X-ray fluorescence and plasma spectrometry",
         "methods": [
+          {
+            "title": "Wavelength dispersive X-ray fluorescence (WD XRF)",
+            "text": "The Minerals edition of the Zetium spectrometer from Malvern Panalytical B.V. is designed for mining and geological applications. For whole-rock major oxide analysis, the sample is fused with lithium borate and the resulting glass disc is analysed."
+          },
           {
             "title": "Aqua regia · ICP-MS / ICP-AES",
             "text": "For ultra-trace elements in core and rock. It effectively extracts many sulphides, oxides and carbonates, but does not fully dissolve silicates and resistant oxides."
@@ -4400,7 +4433,7 @@
         "overviewTitle": "Испытания, которые помогают выбрать дальнейшую программу",
         "overview": [
           "Начальный тест позволяет оценить наличие цианируемого золота и определить, какие исследования нужны дальше. Программа формируется под руду и цель проекта: от первичной оценки до изучения влияния крупности, концентрации реагента и природных сорбентов.",
-          "Лабораторная база включает бутылочные агитаторы, колонны для перколяционного выщелачивания, концентратор Knelson и флотационное оборудование Svedala. Объём материала и подготовку согласуют до отправки."
+          "Для выщелачивания используют бутылочные агитаторы и перколяционные колонны. До отправки образцов согласуйте с лабораторией массу материала и степень измельчения для выбранного испытания."
         ],
         "facts": [
           [
@@ -4435,8 +4468,12 @@
             "text": "Перколяционные тесты включают подготовку пробы и выщелачивание в колонне. Объём и крупность материала, режим и программа наблюдений определяются для проекта."
           },
           {
-            "title": "Гравитация и флотация",
-            "text": "Гравитационное концентрирование на Knelson и флотационные тесты на лабораторном оборудовании Svedala включаются в согласованную программу технологических исследований."
+            "title": "Флотация на машинах Outotec и Denver",
+            "text": "Флотационные испытания показывают, какая доля полезного компонента переходит в концентрат при выбранном режиме. По результатам сравнивают варианты обогащения руды."
+          },
+          {
+            "title": "Гравитационное обогащение на концентраторе Кнельсона",
+            "text": "Центробежный концентратор Кнельсона (Knelson) выделяет тяжёлую фракцию. Испытание помогает оценить извлечение свободного золота гравитационным методом."
           }
         ],
         "sampleTags": [
@@ -4473,7 +4510,7 @@
         "overviewTitle": "Кийинки программаны тандоого жардам берген сыноолор",
         "overview": [
           "Баштапкы тест цианидде эрүүчү алтындын бар экенин баалап, кийинки изилдөөлөрдү тандоого жардам берет. Программа рудага жана долбоордун максатына ылайык түзүлөт: алгачкы баалоодон тартып майдалыктын, реагент концентрациясынын жана табигый сорбенттердин таасирине чейин.",
-          "Лабораториялык базага бөтөлкө агитаторлору, перколяциялык эритүү колонкалары, Knelson концентратору жана Svedala флотация жабдуулары кирет. Материалдын көлөмү жана даярдалышы жөнөтүүдөн мурда макулдашылат."
+          "Эритүү сыноолорунда бөтөлкө аралаштыргычтары жана перколяциялык колонкалар колдонулат. Үлгүлөрдү жөнөтөр алдында материалдын массасын жана майдалоо даражасын лаборатория менен макулдашыңыз."
         ],
         "facts": [
           [
@@ -4508,8 +4545,12 @@
             "text": "Перколяциялык тесттер үлгүнү даярдоону жана колонкада эритүүнү камтыйт. Материалдын көлөмү, майдалыгы, режим жана байкоо программасы долбоор үчүн аныкталат."
           },
           {
-            "title": "Гравитация жана флотация",
-            "text": "Knelson менен гравитациялык байытуу жана Svedala лабораториялык жабдуусунда флотациялык тесттер макулдашылган технологиялык изилдөө программасына киргизилет."
+            "title": "Outotec жана Denver машиналарындагы флотация",
+            "text": "Флотациялык сыноо тандалган режимде пайдалуу компоненттин канча бөлүгү концентратка өтөрүн көрсөтөт. Жыйынтыктар руда байытуунун ар кандай режимдерин салыштырууга жардам берет."
+          },
+          {
+            "title": "Кнельсон концентраторунда гравитациялык байытуу",
+            "text": "Кнельсон (Knelson) борбордон четтөөчү концентратору оор фракцияны бөлүп алат. Сыноо эркин алтынды гравитациялык ыкма менен канчалык бөлүп алууга болорун баалоого жардам берет."
           }
         ],
         "sampleTags": [
@@ -4546,7 +4587,7 @@
         "overviewTitle": "Tests that guide the next stage of investigation",
         "overview": [
           "An initial test helps assess cyanide-extractable gold and select further work. Programs are designed around the ore and objective, from initial evaluation to the effects of particle size, reagent concentration and natural gold sorbents.",
-          "The laboratory has bottle agitators, percolation leach columns, a Knelson concentrator and Svedala flotation equipment. Material quantity and preparation are agreed before shipment."
+          "Bottle agitators and percolation columns are used for leach tests. Before shipping samples, agree the sample mass and grind size for the chosen test with the laboratory."
         ],
         "facts": [
           [
@@ -4581,8 +4622,12 @@
             "text": "Percolation tests include sample preparation and column leaching. Material quantity, particle size, operating conditions and monitoring are set for the project."
           },
           {
-            "title": "Gravity and flotation",
-            "text": "Knelson gravity concentration and flotation tests using Svedala laboratory equipment can form part of the agreed metallurgical program."
+            "title": "Flotation on Outotec and Denver machines",
+            "text": "Flotation tests measure the share of the target component recovered in the concentrate under the chosen operating conditions. The results help compare ore treatment options."
+          },
+          {
+            "title": "Gravity concentration with a Knelson concentrator",
+            "text": "The centrifugal concentrator separates the heavy fraction. A Knelson test helps assess how much free gold can be recovered by gravity."
           }
         ],
         "sampleTags": [
@@ -4641,8 +4686,12 @@
         "methodsTitle": "Объекты и аналитические подходы",
         "methods": [
           {
+            "title": "GC-MS · органические соединения",
+            "text": "Для анализа проб окружающей среды SAEL использует газовый хроматограф с масс-спектрометром PerkinElmer (GC-MS). Укажите в заявке материал пробы и интересующие соединения, чтобы лаборатория согласовала метод и условия отбора."
+          },
+          {
             "title": "Вода",
-            "text": "Выбор показателей может включать физико-химические параметры, ионы и металлы. Для программы применяются методы мокрой химии, ICP-AES, ICP-MS и ионной хроматографии."
+            "text": "Выбор показателей может включать физико-химические параметры, ионы и металлы. Для программы применяются методы мокрой химии, ICP-AES, ICP-MS и ионной хроматографии. Лабораторную воду для приготовления растворов получают на системе очистки Merck Millipore."
           },
           {
             "title": "Почвы и пыль на фильтрах",
@@ -4715,8 +4764,12 @@
         "methodsTitle": "Объекттер жана аналитикалык ыкмалар",
         "methods": [
           {
+            "title": "GC-MS · органикалык кошулмалар",
+            "text": "SAEL айлана-чөйрөдөн алынган үлгүлөрдү талдоо үчүн PerkinElmer газ хроматографын масс-спектрометр менен бирге колдонот (GC-MS). Ыкманы жана үлгү алуу шарттарын макулдашуу үчүн өтүнмөдө материалды жана аныкталуучу кошулмаларды көрсөтүңүз."
+          },
+          {
             "title": "Суу",
-            "text": "Көрсөткүчтөргө физикалык-химиялык параметрлер, иондор жана металлдар кириши мүмкүн. Программада нымдуу химия, ICP-AES, ICP-MS жана иондук хроматография колдонулат."
+            "text": "Көрсөткүчтөргө физикалык-химиялык параметрлер, иондор жана металлдар кириши мүмкүн. Программада нымдуу химия, ICP-AES, ICP-MS жана иондук хроматография колдонулат. Эритмелерди даярдоого керектүү лабораториялык суу Merck Millipore системасында тазаланат."
           },
           {
             "title": "Топурак жана фильтрлердеги чаң",
@@ -4789,8 +4842,12 @@
         "methodsTitle": "Materials and analytical approaches",
         "methods": [
           {
+            "title": "GC-MS · organic compounds",
+            "text": "SAEL analyses environmental samples by gas chromatography–mass spectrometry (GC-MS) using a PerkinElmer instrument. Specify the sample matrix and compounds of interest in your request so the laboratory can confirm the method and sampling requirements."
+          },
+          {
             "title": "Water",
-            "text": "Programs may include physicochemical parameters, ions and metals. Methods include wet chemistry, ICP-AES, ICP-MS and ion chromatography."
+            "text": "Programs may include physicochemical parameters, ions and metals. Methods include wet chemistry, ICP-AES, ICP-MS and ion chromatography. A Merck Millipore water purification system supplies laboratory water for preparing solutions."
           },
           {
             "title": "Soils and dust on filters",
@@ -5113,7 +5170,7 @@
         ]
       ],
       "equipmentTitle": "Аналитическая база",
-      "equipmentIntro": "ICP-AES, ICP-MS, атомная абсорбция, ионная хроматография и спектрофотометрия дополняются оборудованием для подготовки и взвешивания проб.",
+      "equipmentIntro": "Для элементного анализа руд и горных пород SAEL использует Zetium Minerals. В лаборатории также проводят хроматографический анализ проб окружающей среды, флотационные и гравитационные испытания руд.",
       "qualityTitle": "Систематический контроль качества",
       "qualityText": "Контрольные материалы и межлабораторные сравнения поддерживают качество аналитической работы.",
       "qualityBullets": [
@@ -5167,7 +5224,7 @@
         ]
       ],
       "equipmentTitle": "Аналитикалык база",
-      "equipmentIntro": "ICP-AES, ICP-MS, атомдук абсорбция, иондук хроматография жана спектрофотометрия үлгүлөрдү даярдоо жана таразага тартуу жабдуулары менен толукталат.",
+      "equipmentIntro": "Рудалар менен тоо тектеринин элементтик курамын аныктоо үчүн SAEL Zetium Minerals спектрометрин колдонот. Лабораторияда айлана-чөйрөнүн үлгүлөрүнө хроматографиялык талдоо жүргүзүлүп, рудалар флотация жана гравитация ыкмалары менен сыналат.",
       "qualityTitle": "Сапатты системалуу көзөмөлдөө",
       "qualityText": "Контролдук материалдар жана лабораториялар аралык салыштыруулар аналитикалык иштин сапатын колдойт.",
       "qualityBullets": [
@@ -5221,7 +5278,7 @@
         ]
       ],
       "equipmentTitle": "Analytical facilities",
-      "equipmentIntro": "ICP-AES, ICP-MS, atomic absorption, ion chromatography and spectrophotometry are supported by sample preparation and weighing equipment.",
+      "equipmentIntro": "SAEL uses the Zetium Minerals spectrometer for elemental analysis of ores and rocks. The laboratory also analyses environmental samples by chromatography and carries out flotation and gravity concentration tests on ores.",
       "qualityTitle": "Systematic quality control",
       "qualityText": "Control materials and interlaboratory comparisons support the quality of analytical work.",
       "qualityBullets": [
@@ -6311,14 +6368,65 @@
   ],
   "equipment": [
     {
-      "id": "equipment-1",
-      "type": "ICP-AES",
-      "model": "Optima 5300DV",
+      "id": "equipment-zetium",
+      "type": "WD XRF",
+      "model": "Zetium Minerals",
+      "manufacturer": "Malvern Panalytical B.V.",
+      "url": "https://www.malvernpanalytical.com/en/products/product-range/zetium/the-minerals-edition-of-zetium",
+      "description": {
+        "ru": "Волнодисперсионный рентгенофлуоресцентный спектрометр для определения элементного состава руд и горных пород. Версия Minerals разработана для горно-геологической отрасли.",
+        "kg": "Рудалар менен тоо тектеринин элементтик курамын аныктоочу, толкун узундугу боюнча дисперсиялык рентген-флуоресценттик спектрометр. Minerals версиясы тоо-кен жана геология тармагына арналган.",
+        "en": "Wavelength-dispersive X-ray fluorescence spectrometer for determining the elemental composition of ores and rocks. The Minerals edition is designed for mining and geological applications."
+      },
+      "image": "assets/source-sael/photos/zetium-minerals.webp",
+      "showOnHome": true
+    },
+    {
+      "id": "equipment-gc-ms",
+      "type": "GC-MS",
+      "model": "GC-MS",
       "manufacturer": "PerkinElmer",
       "description": {
-        "ru": "Многоэлементный анализ",
-        "kg": "Көп элементтүү талдоо",
-        "en": "Multi-element analysis"
+        "ru": "Газовый хроматограф с масс-спектрометрическим детектором применяется для анализа проб окружающей среды.",
+        "kg": "Масс-спектрометрдик детектор менен жабдылган газ хроматографы айлана-чөйрөдөн алынган үлгүлөрдү талдоо үчүн колдонулат.",
+        "en": "The gas chromatograph with a mass spectrometric detector is used to analyse environmental samples."
+      },
+      "showOnHome": true
+    },
+    {
+      "id": "equipment-millipore",
+      "type": "H₂O",
+      "model": "Merck Millipore",
+      "manufacturer": "",
+      "url": "https://www.sigmaaldrich.com/US/en/products/water-purification",
+      "description": {
+        "ru": "Система очистки воды обеспечивает лабораторию водой для приготовления растворов и реагентов.",
+        "kg": "Суу тазалоо системасы лабораторияны эритмелерди жана реагенттерди даярдоо үчүн тазаланган суу менен камсыз кылат.",
+        "en": "The water purification system supplies purified water for preparing laboratory solutions and reagents."
+      },
+      "showOnHome": true
+    },
+    {
+      "id": "equipment-flotation",
+      "type": "",
+      "model": "Outotec · Denver",
+      "manufacturer": "",
+      "description": {
+        "ru": "Лабораторные флотационные машины Outotec и Denver применяют для испытаний обогатимости руд и получения флотационных концентратов.",
+        "kg": "Outotec жана Denver лабораториялык флотациялык машиналары руданын байытылуусун сыноо жана флотациялык концентраттарды алуу үчүн колдонулат.",
+        "en": "Outotec and Denver laboratory flotation machines are used to test ore amenability to flotation and produce flotation concentrates."
+      },
+      "showOnHome": true
+    },
+    {
+      "id": "equipment-knelson",
+      "type": "",
+      "model": "Knelson",
+      "manufacturer": "",
+      "description": {
+        "ru": "Центробежный концентратор Кнельсона применяют в испытаниях по гравитационному обогащению руд для выделения тяжёлых минералов.",
+        "kg": "Кнельсон борбордон четтөөчү концентратору руданы гравитациялык байытуу сыноолорунда оор минералдарды бөлүп алуу үчүн колдонулат.",
+        "en": "The Knelson centrifugal concentrator separates heavy minerals during gravity concentration tests on ore samples."
       },
       "showOnHome": true
     },
@@ -6335,18 +6443,6 @@
       "showOnHome": true
     },
     {
-      "id": "equipment-3",
-      "type": "ICP-MS",
-      "model": "ELAN DRC-e",
-      "manufacturer": "PerkinElmer",
-      "description": {
-        "ru": "Анализ следовых содержаний",
-        "kg": "Из камтууларды талдоо",
-        "en": "Trace element analysis"
-      },
-      "showOnHome": true
-    },
-    {
       "id": "equipment-4",
       "type": "ICP-MS",
       "model": "Agilent 7800",
@@ -6357,18 +6453,6 @@
         "en": "Trace element analysis"
       },
       "showOnHome": true
-    },
-    {
-      "id": "equipment-5",
-      "type": "AAS",
-      "model": "AAnalyst 400",
-      "manufacturer": "PerkinElmer",
-      "description": {
-        "ru": "Определение металлов",
-        "kg": "Металлдарды аныктоо",
-        "en": "Metals determination"
-      },
-      "showOnHome": false
     },
     {
       "id": "equipment-6",

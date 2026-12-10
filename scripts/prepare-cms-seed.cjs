@@ -7,20 +7,22 @@ const document={documentElement:{dataset:{}},title:"",querySelector(){return nul
 const ctx=vm.createContext({window:{},document,localStorage:{getItem(){return"ru";}},URLSearchParams,location:{search:""},console});
 for(const f of ["price-translations.js","service-content.js","about-content.js","quote-builder.js"])vm.runInContext(fs.readFileSync(path.join(root,f),"utf8"),ctx);
 vm.runInContext(app.slice(0,cutoff),ctx);
-const legacy=vm.runInContext("({copy,services,servicePhotos,priceEntries,categories,processSteps,clientSteps,faqs,servicePageUi})",ctx);
+const legacy=vm.runInContext("({copy,services,servicePhotos,priceEntries,categories,processSteps,clientSteps,faqs,servicePageUi,equipmentCatalog})",ctx);
 const plain=value=>JSON.parse(JSON.stringify(value));
 const c=plain(legacy),langs=["ru","kg","en"],loc=value=>Object.fromEntries(langs.map(l=>[l,value]));
 const fromCopy=key=>Object.fromEntries(langs.map(l=>[l,c.copy[l][key]||""]));
 const localized=(ru,kg,en)=>({ru,kg,en});
 for(const lang of langs){c.copy[lang]["stat.samplesValue"]="350,000";for(const[key,value]of Object.entries(c.servicePageUi[lang]))c.copy[lang]["serviceUi."+key]=value;}
 const aboutStart=app.indexOf("function renderAbout()");
-const uiStart=app.indexOf("  const ui = {",aboutStart),inventoryStart=app.indexOf("  const inventory = [",uiStart);
+const uiStart=app.indexOf("  const ui = {",aboutStart),inventoryStart=app.indexOf("  const inventory = equipmentCatalog;",uiStart);
 if(uiStart<0||inventoryStart<0)throw new Error("Company data boundary");
 const aboutUi=Object.fromEntries(langs.map(lang=>{vm.runInContext('locale="'+lang+'"',ctx);return[lang,vm.runInContext("(()=>{"+app.slice(uiStart,inventoryStart)+"return ui;})()",ctx)];}));
 vm.runInContext('locale="ru"',ctx);
 for(const lang of langs)for(const[key,value]of Object.entries(aboutUi[lang]))c.copy[lang]["aboutUi."+key]=value;
-const inventoryEnd=app.indexOf("];",inventoryStart)+2;
-const inventory=vm.runInContext("(()=>{"+app.slice(uiStart,inventoryEnd)+"return inventory;})()",ctx);
+for (const lang of langs) {
+  const entries = Object.entries(c.copy[lang]);
+  c.copy[lang] = Object.fromEntries([...entries.filter(([key]) => !key.startsWith("rfq.")), ...entries.filter(([key]) => key.startsWith("rfq."))]);
+}
 const index=fs.readFileSync(path.join(root,"index.html"),"utf8");
 const part=(a,b)=>index.slice(index.indexOf(a),index.indexOf(b,index.indexOf(a)));
 const certificateHtml=part('<div class="certificate-grid">','</section>');
@@ -28,13 +30,12 @@ const documents=[...certificateHtml.matchAll(/<a class="certificate-card" href="
 const partnerHtml=part('<ul class="partner-grid"','</ul>');
 const partners=[...partnerHtml.matchAll(/<li><img src="([^"]+)"[\s\S]*?<span>([^<]+)<\/span><\/li>/g)].map((m,i)=>({id:"partner-"+(i+1),name:m[2],logo:m[1],url:""}));
 if(!partners.length){for(const m of index.matchAll(/<li><img src="(assets\/source-sael\/partners\/[^"]+)"[^>]*><span>([^<]+)<\/span><\/li>/g))partners.push({id:"partner-"+(partners.length+1),name:m[2],logo:m[1],url:""});}
-const homeModels=["Optima 5300DV","Agilent 5110","Agilent 7800","ELAN DRC-e"];
-const equipment=inventory.map((row,i)=>({id:"equipment-"+(i+1),type:row[0],model:row[1],manufacturer:row[2],description:Object.fromEntries(langs.map(l=>[l,aboutUi[l][row[3]]||""])),showOnHome:homeModels.includes(row[1])}));
+const equipment=c.equipmentCatalog;
 const seed={
  schemaVersion:1,
  settings:{siteName:"SAEL",phone:"+996 3133 31925",phoneSecondary:"+996 3133 34251",email:"sael.karabalta@saelglobal.com",address:fromCopy("contact.address"),hours:fromCopy("contact.hours"),logoFull:"assets/sael-logo-full.svg",logoMark:"assets/sael-logo-mark.svg",pricePdf:"https://sael.kg/cb/pricelist.pdf",limsUrl:"https://sael.kg/cb",videoUrl:"https://www.youtube.com/watch?v=teQ6Iv6p5Ms",mapUrl:"https://maps.google.com/?q=SAEL+Kara-Balta+Kalinina+2"},
  copy:c.copy,services:c.services.map(s=>({...s,photo:c.servicePhotos[s.id],status:"published"})),
- priceEntries:c.priceEntries.map(p=>({...p,detailLocalized:{en:p.detail,...plain(ctx.window.saelPriceTranslations.details[p.detail]||{})},amountLocalized:p.amount==="По запросу"?localized("По запросу","Суроо боюнча","On request"):{en:p.amount,...plain(ctx.window.saelPriceTranslations.amounts[p.amount]||{})}})),
+ priceEntries:c.priceEntries.map(({id,...p})=>({...p,id,detailLocalized:{en:p.detail,...plain(ctx.window.saelPriceTranslations.details[p.detail]||{})},amountLocalized:p.amount==="По запросу"?localized("По запросу","Суроо боюнча","On request"):{en:p.amount,...plain(ctx.window.saelPriceTranslations.amounts[p.amount]||{})}})),
  categories:c.categories,priceTranslations:plain(ctx.window.saelPriceTranslations),serviceContent:plain(ctx.window.saelServiceContent),aboutContent:plain(ctx.window.saelAboutContent),processSteps:c.processSteps,clientSteps:c.clientSteps,faqs:c.faqs,
  pages:[
   {id:"home",slug:"home",kind:"home",title:localized("Главная","Башкы бет","Home"),description:localized("Независимая аналитическая лаборатория SAEL","SAEL көз карандысыз аналитикалык лабораториясы","SAEL independent analytical laboratory"),status:"published",blocks:[]},

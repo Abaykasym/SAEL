@@ -8,7 +8,7 @@ const copy = {
     "stat.one":"год регистрации компании","stat.two":"год открытия лаборатории","stat.three":"основных направлений услуг","stat.note":"Показатели команды и числа проб сверяются перед публикацией",
     "services.eyebrow":"Что мы исследуем","services.title":"Услуги лаборатории","services.intro":"От подготовки геологической пробы до специализированных испытаний и инспекции готовой продукции","service.more":"Подробнее",
     "quality.eyebrow":"Система качества","quality.title":"Результат,<br><em>которому доверяют</em>","quality.body":"Лаборатория описывает систематический контроль качества с использованием сертифицированных стандартных образцов, внутренних контрольных материалов и межлабораторных сравнений.","quality.tag":"Внутренний контроль","quality.note":"Сведения об аккредитации и действующие области необходимо подтвердить по актуальным свидетельствам.","quality.cta":"Документы и прайс-лист","quality.side":"КОНТРОЛЬ НА КАЖДОМ ЭТАПЕ","quality.step1":"Стандартные образцы","quality.step2":"Внутренний контроль","quality.step3":"Межлабораторные сравнения",
-    "equipment.eyebrow":"Аналитическая база","equipment.title":"Оборудование","equipment.intro":"На текущем сайте перечислены приборы для многоэлементного анализа, следовых концентраций и экологических исследований.","equipment.p1":"Многоэлементный анализ металлов","equipment.p2":"Одновременный анализ нескольких элементов","equipment.p3":"Анализ следовых содержаний металлов","equipment.p4":"Многоэлементный анализ на низких уровнях","equipment.note":"Модели приведены по опубликованным сведениям SAEL. Сверить с актуальной инвентаризацией перед публикацией.","equipment.link":"Весь перечень оборудования",
+    "equipment.eyebrow":"Аналитическая база","equipment.title":"Оборудование","equipment.intro":"Спектрометрия, хроматография и испытания на обогатимость помогают определить состав проб и подобрать способ переработки руды.","equipment.p1":"Многоэлементный анализ металлов","equipment.p2":"Одновременный анализ нескольких элементов","equipment.p3":"Анализ следовых содержаний металлов","equipment.p4":"Многоэлементный анализ на низких уровнях","equipment.note":"Модели приведены по опубликованным сведениям SAEL. Сверить с актуальной инвентаризацией перед публикацией.","equipment.link":"Весь перечень оборудования",
     "process.eyebrow":"Порядок работы","process.title":"От образца<br>до результата","process.intro":"Команда SAEL уточняет задачу и помогает определить подходящий объём исследования.",
     "clients.eyebrow":"Клиентам","clients.title":"Начать работу<br>просто","clients.body":"Расскажите о материале, задаче и количестве проб. Специалист лаборатории поможет уточнить состав работ и подготовить предложение.","clients.cta":"Отправить запрос",
     "samples.eyebrow":"Подготовка образцов","samples.title":"Условия зависят от метода и материала","samples.body":"Перед отправкой уточните необходимую массу, упаковку, маркировку и сопроводительные документы.","samples.link":"Смотреть требования",
@@ -30,7 +30,7 @@ const copy = {
     "stat.one":"компания катталган жыл","stat.two":"лаборатория ачылган жыл","stat.three":"негизги кызмат багыты","stat.note":"Кызматкерлер жана үлгүлөр боюнча көрсөткүчтөр жарыяланар алдында текшерилет",
     "services.eyebrow":"Эмнени изилдейбиз","services.title":"Лабораториянын кызматтары","services.intro":"Геологиялык үлгүнү даярдоодон баштап атайын сыноолорго жана даяр продукцияны инспекциялоого чейин","service.more":"Кененирээк",
     "quality.eyebrow":"Сапат системасы","quality.title":"Ишеним арта турган<br><em>натыйжа</em>","quality.body":"Лаборатория сертификатталган стандарттык үлгүлөрдү, ички контролдук материалдарды жана лабораториялар аралык салыштырууларды колдонуу менен системалуу сапат контролун сүрөттөйт.","quality.tag":"Ички контроль","quality.note":"Аккредитация жана анын колдонуу чөйрөсү жөнүндө маалыматты учурдагы күбөлүктөр боюнча ырастоо керек.","quality.cta":"Документтер жана баалар","quality.side":"АР БИР ЭТАПТА КОНТРОЛЬ","quality.step1":"Стандарттык үлгүлөр","quality.step2":"Ички контроль","quality.step3":"Лабораториялар аралык салыштыруу",
-    "equipment.eyebrow":"Аналитикалык база","equipment.title":"Жабдуулар","equipment.intro":"Учурдагы сайтта көп элементтүү анализ, изи аз концентрациялар жана экологиялык изилдөөлөр үчүн приборлор көрсөтүлгөн.","equipment.p1":"Металлдарды көп элементтүү анализдөө","equipment.p2":"Бир нече элементти бир убакта анализдөө","equipment.p3":"Металлдардын изи аз өлчөмүн анализдөө","equipment.p4":"Төмөн деңгээлдеги көп элементтүү анализ","equipment.note":"Моделдер SAEL сайтындагы маалыматтан алынды. Жарыялар алдында учурдагы инвентаризация менен салыштыруу керек.","equipment.link":"Жабдуулардын толук тизмеси",
+    "equipment.eyebrow":"Аналитикалык база","equipment.title":"Жабдуулар","equipment.intro":"Спектрометрия, хроматография жана байытылуу сыноолору үлгүлөрдүн курамын аныктоого жана руданы иштетүү ыкмасын тандоого жардам берет.","equipment.p1":"Металлдарды көп элементтүү анализдөө","equipment.p2":"Бир нече элементти бир убакта анализдөө","equipment.p3":"Металлдардын изи аз өлчөмүн анализдөө","equipment.p4":"Төмөн деңгээлдеги көп элементтүү анализ","equipment.note":"Моделдер SAEL сайтындагы маалыматтан алынды. Жарыялар алдында учурдагы инвентаризация менен салыштыруу керек.","equipment.link":"Жабдуулардын толук тизмеси",
     "process.eyebrow":"Иш тартиби","process.title":"Үлгүдөн<br>натыйжага чейин","process.intro":"SAEL командасы тапшырманы тактап, изилдөөнүн ылайыктуу көлөмүн аныктоого жардам берет.",
     "clients.eyebrow":"Кардарларга","clients.title":"Ишти баштоо<br>оңой","clients.body":"Материал, тапшырма жана үлгүлөрдүн саны жөнүндө айтып бериңиз. Лабораториянын адиси иштердин курамын тактоого жана сунуш даярдоого жардам берет.","clients.cta":"Суроо жөнөтүү",
     "samples.eyebrow":"Үлгүлөрдү даярдоо","samples.title":"Талаптар методго жана материалга жараша болот","samples.body":"Жөнөтөрдөн мурда керектүү массаны, таңгакты, маркировканы жана коштоочу документтерди тактаңыз.","samples.link":"Талаптарды көрүү",
@@ -52,7 +52,7 @@ const copy = {
     "stat.one":"company registration year","stat.two":"laboratory opening year","stat.three":"core service areas","stat.note":"Staff and sample-volume figures will be checked before publication",
     "services.eyebrow":"What we test","services.title":"Laboratory services","services.intro":"From geological sample preparation to specialized testing and inspection of finished products","service.more":"Learn more",
     "quality.eyebrow":"Quality system","quality.title":"Results<br><em>you can rely on</em>","quality.body":"The laboratory describes systematic quality control using certified reference materials, in-house control samples and interlaboratory comparisons.","quality.tag":"Internal controls","quality.note":"Accreditation details and current scopes must be checked against valid certificates.","quality.cta":"Documents and price list","quality.side":"CONTROL AT EVERY STAGE","quality.step1":"Reference materials","quality.step2":"Internal controls","quality.step3":"Interlaboratory comparisons",
-    "equipment.eyebrow":"Analytical capability","equipment.title":"Equipment","equipment.intro":"The current website lists instruments for multi-element analysis, trace concentrations and environmental testing.","equipment.p1":"Multi-element metals analysis","equipment.p2":"Simultaneous multi-element analysis","equipment.p3":"Trace metal analysis","equipment.p4":"Low-level multi-element analysis","equipment.note":"Models are taken from published SAEL information. Verify against the current inventory before publication.","equipment.link":"Full equipment list",
+    "equipment.eyebrow":"Analytical capability","equipment.title":"Equipment","equipment.intro":"Spectrometry, chromatography and mineral processing tests help determine sample composition and select methods for treating ore.","equipment.p1":"Multi-element metals analysis","equipment.p2":"Simultaneous multi-element analysis","equipment.p3":"Trace metal analysis","equipment.p4":"Low-level multi-element analysis","equipment.note":"Models are taken from published SAEL information. Verify against the current inventory before publication.","equipment.link":"Full equipment list",
     "process.eyebrow":"How it works","process.title":"From sample<br>to result","process.intro":"The SAEL team clarifies the task and helps define an appropriate scope of work.",
     "clients.eyebrow":"For clients","clients.title":"Getting started<br>is straightforward","clients.body":"Tell us about the material, your objective and sample count. A laboratory specialist will help define the scope and prepare a proposal.","clients.cta":"Send a request",
     "samples.eyebrow":"Sample preparation","samples.title":"Requirements depend on the method and material","samples.body":"Before shipping, confirm the required mass, packaging, labelling and accompanying documents.","samples.link":"View requirements",
@@ -134,20 +134,170 @@ Object.assign(copy.en,{"media.title":"Inside the SAEL laboratory","media.open":"
 Object.assign(copy.ru,{"price.choose":"ВЫБЕРИТЕ","price.prompt":"Выберите направление, чтобы увидеть услуги и цены.","price.intro":"Выберите направление исследований, чтобы посмотреть соответствующие услуги, методы и расценки."});
 Object.assign(copy.kg,{"price.choose":"ТАНДАҢЫЗ","price.prompt":"Кызматтарды жана бааларды көрүү үчүн багытты тандаңыз.","price.intro":"Тиешелүү кызматтарды, методдорду жана бааларды көрүү үчүн изилдөө багытын тандаңыз."});
 Object.assign(copy.en,{"price.choose":"SELECT","price.prompt":"Select a service area to view services and prices.","price.intro":"Select a service area to view the relevant services, methods and rates."});
-Object.assign(copy.ru,{"contact.address":"724411, Кыргызская Республика, Чуйская область, г. Кара-Балта, ул. Калинина, 2","contact.hoursLabel":"Режим работы","contact.hours":"Пн–Пт, 08:00–17:00","quality.body":"Качество аналитических данных обеспечивается сертифицированными стандартными образцами, внутренними контрольными материалами и межлабораторными сравнениями.","quality.note":"Область аккредитации и применимые методы уточняйте для выбранной задачи.","equipment.intro":"Спектрометры ICP-AES и ICP-MS для многоэлементного анализа, следовых концентраций и экологических исследований.","equipment.note":"Метод и аналитические параметры подбираются под материал и задачу клиента.","partners.intro":"Геологоразведка, горная промышленность и производство — отрасли, с которыми работает SAEL.","form.fileNote":"Один файл до 10 МБ: PDF, XLS/XLSX, DOC/DOCX или ZIP.","footer.legal":"Stewart Assay and Environmental Laboratories LLC","brand.home":"SAEL — главная","search.close":"Закрыть поиск"});
-Object.assign(copy.kg,{"contact.address":"724411, Кыргыз Республикасы, Чүй облусу, Кара-Балта шаары, Калинин көчөсү, 2","contact.hoursLabel":"Иш убактысы","contact.hours":"Дүйшөмбү–Жума, 08:00–17:00","quality.body":"Аналитикалык маалыматтардын сапаты сертификатталган стандарттык үлгүлөр, ички контролдук материалдар жана лабораториялар аралык салыштыруулар менен камсыздалат.","quality.note":"Тандалган тапшырма үчүн аккредитация чөйрөсүн жана колдонулуучу методдорду тактаңыз.","equipment.intro":"Көп элементтүү талдоо, из концентрациялары жана экологиялык изилдөөлөр үчүн ICP-AES жана ICP-MS спектрометрлери.","equipment.note":"Метод жана аналитикалык параметрлер материалга жана кардардын тапшырмасына жараша тандалат.","partners.intro":"SAEL геологиялык чалгындоо, тоо-кен өнөр жайы жана өндүрүш тармактары менен иштейт.","form.fileNote":"10 МБга чейинки бир файл: PDF, XLS/XLSX, DOC/DOCX же ZIP.","footer.legal":"Stewart Assay and Environmental Laboratories LLC","brand.home":"SAEL — башкы бет","search.close":"Издөөнү жабуу"});
-Object.assign(copy.en,{"contact.address":"724411, Kyrgyz Republic, Chuy Region, Kara-Balta, 2 Kalinina Street","contact.hoursLabel":"Office hours","contact.hours":"Mon–Fri, 08:00–17:00","quality.body":"Certified reference materials, internal control samples and interlaboratory comparisons support the quality of analytical data.","quality.note":"Confirm the accreditation scope and applicable methods for your specific task.","equipment.intro":"ICP-AES and ICP-MS spectrometers for multi-element, trace-level and environmental analysis.","equipment.note":"Methods and analytical parameters are selected for the material and project objective.","partners.intro":"SAEL works with exploration, mining and industrial companies.","form.fileNote":"One file up to 10 MB: PDF, XLS/XLSX, DOC/DOCX or ZIP.","footer.legal":"Stewart Assay and Environmental Laboratories LLC","brand.home":"SAEL — home","search.close":"Close search"});
+Object.assign(copy.ru,{"contact.address":"724411, Кыргызская Республика, Чуйская область, г. Кара-Балта, ул. Калинина, 2","contact.hoursLabel":"Режим работы","contact.hours":"Пн–Пт, 08:00–17:00","quality.body":"Качество аналитических данных обеспечивается сертифицированными стандартными образцами, внутренними контрольными материалами и межлабораторными сравнениями.","quality.note":"Область аккредитации и применимые методы уточняйте для выбранной задачи.","equipment.intro":"Спектрометрия, хроматография и испытания на обогатимость помогают определить состав проб и подобрать способ переработки руды.","equipment.note":"Метод и аналитические параметры подбираются под материал и задачу клиента.","partners.intro":"Геологоразведка, горная промышленность и производство — отрасли, с которыми работает SAEL.","form.fileNote":"Один файл до 10 МБ: PDF, XLS/XLSX, DOC/DOCX или ZIP.","footer.legal":"Stewart Assay and Environmental Laboratories LLC","brand.home":"SAEL — главная","search.close":"Закрыть поиск"});
+Object.assign(copy.kg,{"contact.address":"724411, Кыргыз Республикасы, Чүй облусу, Кара-Балта шаары, Калинин көчөсү, 2","contact.hoursLabel":"Иш убактысы","contact.hours":"Дүйшөмбү–Жума, 08:00–17:00","quality.body":"Аналитикалык маалыматтардын сапаты сертификатталган стандарттык үлгүлөр, ички контролдук материалдар жана лабораториялар аралык салыштыруулар менен камсыздалат.","quality.note":"Тандалган тапшырма үчүн аккредитация чөйрөсүн жана колдонулуучу методдорду тактаңыз.","equipment.intro":"Спектрометрия, хроматография жана байытылуу сыноолору үлгүлөрдүн курамын аныктоого жана руданы иштетүү ыкмасын тандоого жардам берет.","equipment.note":"Метод жана аналитикалык параметрлер материалга жана кардардын тапшырмасына жараша тандалат.","partners.intro":"SAEL геологиялык чалгындоо, тоо-кен өнөр жайы жана өндүрүш тармактары менен иштейт.","form.fileNote":"10 МБга чейинки бир файл: PDF, XLS/XLSX, DOC/DOCX же ZIP.","footer.legal":"Stewart Assay and Environmental Laboratories LLC","brand.home":"SAEL — башкы бет","search.close":"Издөөнү жабуу"});
+Object.assign(copy.en,{"contact.address":"724411, Kyrgyz Republic, Chuy Region, Kara-Balta, 2 Kalinina Street","contact.hoursLabel":"Office hours","contact.hours":"Mon–Fri, 08:00–17:00","quality.body":"Certified reference materials, internal control samples and interlaboratory comparisons support the quality of analytical data.","quality.note":"Confirm the accreditation scope and applicable methods for your specific task.","equipment.intro":"Spectrometry, chromatography and mineral processing tests help determine sample composition and select methods for treating ore.","equipment.note":"Methods and analytical parameters are selected for the material and project objective.","partners.intro":"SAEL works with exploration, mining and industrial companies.","form.fileNote":"One file up to 10 MB: PDF, XLS/XLSX, DOC/DOCX or ZIP.","footer.legal":"Stewart Assay and Environmental Laboratories LLC","brand.home":"SAEL — home","search.close":"Close search"});
 
 for (const lang of ["ru","kg","en"]) {
   Object.assign(copy[lang],{"stat.samplesValue":"350,000","stat.registrationValue":"1996","stat.openingValue":"1997"});
   for (const [key, value] of Object.entries(window.saelQuoteText?.[lang] || {})) copy[lang]["rfq." + key] = value;
 }
+const equipmentCatalog = [
+  {
+    "id": "equipment-zetium",
+    "type": "WD XRF",
+    "model": "Zetium Minerals",
+    "manufacturer": "Malvern Panalytical B.V.",
+    "url": "https://www.malvernpanalytical.com/en/products/product-range/zetium/the-minerals-edition-of-zetium",
+    "description": {
+      "ru": "Волнодисперсионный рентгенофлуоресцентный спектрометр для определения элементного состава руд и горных пород. Версия Minerals разработана для горно-геологической отрасли.",
+      "kg": "Рудалар менен тоо тектеринин элементтик курамын аныктоочу, толкун узундугу боюнча дисперсиялык рентген-флуоресценттик спектрометр. Minerals версиясы тоо-кен жана геология тармагына арналган.",
+      "en": "Wavelength-dispersive X-ray fluorescence spectrometer for determining the elemental composition of ores and rocks. The Minerals edition is designed for mining and geological applications."
+    },
+    "image": "assets/source-sael/photos/zetium-minerals.webp",
+    "showOnHome": true
+  },
+  {
+    "id": "equipment-gc-ms",
+    "type": "GC-MS",
+    "model": "GC-MS",
+    "manufacturer": "PerkinElmer",
+    "description": {
+      "ru": "Газовый хроматограф с масс-спектрометрическим детектором применяется для анализа проб окружающей среды.",
+      "kg": "Масс-спектрометрдик детектор менен жабдылган газ хроматографы айлана-чөйрөдөн алынган үлгүлөрдү талдоо үчүн колдонулат.",
+      "en": "The gas chromatograph with a mass spectrometric detector is used to analyse environmental samples."
+    },
+    "showOnHome": true
+  },
+  {
+    "id": "equipment-millipore",
+    "type": "H₂O",
+    "model": "Merck Millipore",
+    "manufacturer": "",
+    "url": "https://www.sigmaaldrich.com/US/en/products/water-purification",
+    "description": {
+      "ru": "Система очистки воды обеспечивает лабораторию водой для приготовления растворов и реагентов.",
+      "kg": "Суу тазалоо системасы лабораторияны эритмелерди жана реагенттерди даярдоо үчүн тазаланган суу менен камсыз кылат.",
+      "en": "The water purification system supplies purified water for preparing laboratory solutions and reagents."
+    },
+    "showOnHome": true
+  },
+  {
+    "id": "equipment-flotation",
+    "type": "",
+    "model": "Outotec · Denver",
+    "manufacturer": "",
+    "description": {
+      "ru": "Лабораторные флотационные машины Outotec и Denver применяют для испытаний обогатимости руд и получения флотационных концентратов.",
+      "kg": "Outotec жана Denver лабораториялык флотациялык машиналары руданын байытылуусун сыноо жана флотациялык концентраттарды алуу үчүн колдонулат.",
+      "en": "Outotec and Denver laboratory flotation machines are used to test ore amenability to flotation and produce flotation concentrates."
+    },
+    "showOnHome": true
+  },
+  {
+    "id": "equipment-knelson",
+    "type": "",
+    "model": "Knelson",
+    "manufacturer": "",
+    "description": {
+      "ru": "Центробежный концентратор Кнельсона применяют в испытаниях по гравитационному обогащению руд для выделения тяжёлых минералов.",
+      "kg": "Кнельсон борбордон четтөөчү концентратору руданы гравитациялык байытуу сыноолорунда оор минералдарды бөлүп алуу үчүн колдонулат.",
+      "en": "The Knelson centrifugal concentrator separates heavy minerals during gravity concentration tests on ore samples."
+    },
+    "showOnHome": true
+  },
+  {
+    "id": "equipment-2",
+    "type": "ICP-AES",
+    "model": "Agilent 5110",
+    "manufacturer": "Agilent Technologies",
+    "description": {
+      "ru": "Многоэлементный анализ",
+      "kg": "Көп элементтүү талдоо",
+      "en": "Multi-element analysis"
+    },
+    "showOnHome": true
+  },
+  {
+    "id": "equipment-4",
+    "type": "ICP-MS",
+    "model": "Agilent 7800",
+    "manufacturer": "Agilent Technologies",
+    "description": {
+      "ru": "Анализ следовых содержаний",
+      "kg": "Из камтууларды талдоо",
+      "en": "Trace element analysis"
+    },
+    "showOnHome": true
+  },
+  {
+    "id": "equipment-6",
+    "type": "AAS",
+    "model": "Agilent 240AA",
+    "manufacturer": "Agilent Technologies",
+    "description": {
+      "ru": "Определение металлов",
+      "kg": "Металлдарды аныктоо",
+      "en": "Metals determination"
+    },
+    "showOnHome": false
+  },
+  {
+    "id": "equipment-7",
+    "type": "LECO",
+    "model": "DL144",
+    "manufacturer": "LECO",
+    "description": {
+      "ru": "Лабораторный анализ",
+      "kg": "Лабораториялык талдоо",
+      "en": "Laboratory analysis"
+    },
+    "showOnHome": false
+  },
+  {
+    "id": "equipment-8",
+    "type": "IC",
+    "model": "Dionex ICS-1000",
+    "manufacturer": "Dionex",
+    "description": {
+      "ru": "Анализ ионов",
+      "kg": "Иондорду талдоо",
+      "en": "Ion analysis"
+    },
+    "showOnHome": false
+  },
+  {
+    "id": "equipment-9",
+    "type": "SPECTRO",
+    "model": "Спектрофотометры",
+    "manufacturer": "Camspec · Hach",
+    "description": {
+      "ru": "Экологические исследования",
+      "kg": "Экологиялык изилдөөлөр",
+      "en": "Environmental analysis"
+    },
+    "showOnHome": false
+  },
+  {
+    "id": "equipment-10",
+    "type": "BALANCE",
+    "model": "Лабораторные весы",
+    "manufacturer": "Электронные весы",
+    "description": {
+      "ru": "Взвешивание образцов",
+      "kg": "Үлгүлөрдү таразага тартуу",
+      "en": "Sample weighing"
+    },
+    "showOnHome": false
+  }
+];
+
 const services = [
   {id:"preparation",icon:"sample",category:"prep",name:{ru:"Пробоподготовка",kg:"Үлгүлөрдү даярдоо",en:"Sample preparation"},desc:{ru:"Приём, хранение и подготовка геологических проб по согласованной схеме.",kg:"Геологиялык үлгүлөрдү кабыл алуу, сактоо жана макулдашылган тартипте даярдоо.",en:"Receipt, storage and preparation of geological samples to an agreed procedure."},method:{ru:"Пакеты пробоподготовки и индивидуальные процедуры. Состав зависит от материала и дальнейшего анализа.",kg:"Үлгү даярдоо пакеттери жана өзүнчө процедуралар. Курамы материалга жана кийинки анализге жараша болот.",en:"Sample preparation packages and custom procedures. Scope depends on the material and subsequent analysis."},samples:{ru:"Геологические и технологические пробы; конкретный материал согласовать с лабораторией.",kg:"Геологиялык жана технологиялык үлгүлөр; материалды лаборатория менен тактоо керек.",en:"Geological and metallurgical samples; confirm the material with the laboratory."},requirements:{ru:"Массу, крупность, упаковку, маркировку и необходимость дробления или истирания уточнить до отправки.",kg:"Жөнөтүүдөн мурда массаны, өлчөмдү, таңгакты, маркировканы жана майдалоо зарылдыгын тактоо керек.",en:"Confirm mass, particle size, packaging, labelling and whether crushing or pulverizing is required before shipment."},result:{ru:"Подготовленная проба или согласованный пакет операций для последующего анализа.",kg:"Даярдалган үлгү же кийинки анализ үчүн макулдашылган операциялар пакети.",en:"A prepared sample or an agreed sequence of preparation steps for analysis."},material:{ru:"Геологические пробы · подготовка",kg:"Геологиялык үлгүлөр · даярдоо",en:"Geological samples · preparation"}},
   {id:"precious-metals",icon:"spark",category:"precious",name:{ru:"Драгоценные металлы",kg:"Баалуу металлдар",en:"Precious metals"},desc:{ru:"Анализ золота, серебра и металлов платиновой группы; выбор методики зависит от матрицы и задачи.",kg:"Алтынды, күмүштү жана платина тобундагы металлдарды анализдөө; метод үлгүнүн курамына жана тапшырмага жараша тандалат.",en:"Gold, silver and platinum group analysis; method selection depends on the matrix and project objective."},method:{ru:"На сайте SAEL описаны пробирный анализ, кислотное разложение и варианты цианидного выщелачивания. Конкретный пакет согласовать.",kg:"SAEL сайтында пробирдик анализ, кислотада ажыратуу жана цианид менен эритүү ыкмалары сүрөттөлгөн. Так пакет макулдашылат.",en:"SAEL describes fire assay, acid digestion and cyanide leach options. Confirm the specific package with the laboratory."},samples:{ru:"Руда, концентрат и другие минеральные материалы после подтверждения применимости.",kg:"Колдонууга ылайыктуулугу ырасталгандан кийин руда, концентрат жана башка минералдык материалдар.",en:"Ores, concentrates and other mineral materials, subject to method suitability."},requirements:{ru:"Для крупного золота, высокой концентрации или неоднородной пробы требуется отдельное согласование схемы анализа.",kg:"Ири алтын, жогорку концентрация же бир тектүү эмес үлгү үчүн анализ схемасын өзүнчө макулдашуу керек.",en:"Coarse gold, high grades or heterogeneous samples may require a separately agreed assay program."},result:{ru:"Результат анализа и сведения о применённой методике в согласованном формате.",kg:"Макулдашылган форматта анализдин жыйынтыгы жана колдонулган метод жөнүндө маалымат.",en:"An assay result and method information in the agreed reporting format."},material:{ru:"Руда / концентрат · пробирный анализ и другие методы",kg:"Руда / концентрат · пробирдик анализ жана башка методдор",en:"Ore / concentrate · fire assay and other methods"}},
-  {id:"multi-element",icon:"bars",category:"multi",name:{ru:"Многоэлементный анализ",kg:"Көп элементтүү анализ",en:"Multi-element analysis"},desc:{ru:"Определение набора элементов для геологоразведочных и технологических задач.",kg:"Геологиялык чалгындоо жана технологиялык тапшырмалар үчүн элементтердин курамын аныктоо.",en:"Element suites for exploration and metallurgical applications."},method:{ru:"На текущих страницах описаны aqua regia, четырёхкислотное разложение, ICP-AES и ICP-MS. Выбор зависит от минералогии и элементов.",kg:"Учурдагы барактарда aqua regia, төрт кислота менен ажыратуу, ICP-AES жана ICP-MS көрсөтүлгөн. Тандоо минералогияга жана элементтерге жараша болот.",en:"Current pages describe aqua regia, four-acid digestion, ICP-AES and ICP-MS. Selection depends on mineralogy and target elements."},samples:{ru:"Керн, порода, руда, концентрат и металлургические материалы по согласованной методике.",kg:"Макулдашылган методго ылайык керн, тоо тектери, руда, концентрат жана металлургиялык материалдар.",en:"Drill core, rocks, ore, concentrates and metallurgical materials, subject to method review."},requirements:{ru:"Укажите целевые элементы, тип матрицы, ожидаемый диапазон и назначение анализа.",kg:"Максаттуу элементтерди, матрицанын түрүн, күтүлгөн диапазонду жана анализдин максатын көрсөтүңүз.",en:"Provide target elements, sample matrix, expected range and intended use of the results."},result:{ru:"Результаты по согласованному набору показателей с указанием применённого пакета.",kg:"Макулдашылган көрсөткүчтөр боюнча колдонулган пакет көрсөтүлгөн жыйынтыктар.",en:"Results for the agreed suite, with the selected analytical package identified."},material:{ru:"Порода / руда · ICP-AES / ICP-MS",kg:"Тоо теги / руда · ICP-AES / ICP-MS",en:"Rock / ore · ICP-AES / ICP-MS"}},
-  {id:"metallurgy",icon:"flask",category:"metallurgy",name:{ru:"Металлургические испытания",kg:"Металлургиялык сыноолор",en:"Metallurgical testing"},desc:{ru:"Лабораторные исследования для оценки извлечения и технологических параметров руды.",kg:"Руданы бөлүп алуу жана технологиялык көрсөткүчтөрүн баалоо үчүн лабораториялык изилдөөлөр.",en:"Laboratory studies to assess recovery and metallurgical performance."},method:{ru:"На сайте указаны бутылочное и колонное выщелачивание, гравитационные тесты на Knelson и флотационные испытания.",kg:"Сайтта бөтөлкө жана колонкада эритүү, Knelson менен гравитациялык жана флотациялык сыноолор көрсөтүлгөн.",en:"The current website lists bottle and column leaching, Knelson gravity tests and flotation testing."},samples:{ru:"Руды, концентраты, активированный уголь, растворы и другие технологические материалы.",kg:"Руда, концентрат, активдештирилген көмүр, эритмелер жана башка технологиялык материалдар.",en:"Ores, concentrates, activated carbon, solutions and other process materials."},requirements:{ru:"Программа, масса и крупность зависят от теста. До отправки согласовать план испытаний и подготовку материала.",kg:"Программанын, массанын жана өлчөмдүн талаптары тестке жараша болот. Жөнөтүүдөн мурда сыноо планын макулдашуу керек.",en:"Program, mass and particle size depend on the test. Agree on the test plan and preparation before shipment."},result:{ru:"Результаты согласованной программы испытаний и аналитических измерений.",kg:"Макулдашылган сыноо программасынын жана аналитикалык өлчөөлөрдүн жыйынтыктары.",en:"Results from the agreed test program and supporting analytical measurements."},material:{ru:"Руда / концентрат · тестовая программа",kg:"Руда / концентрат · сыноо программасы",en:"Ore / concentrate · test program"}},
-  {id:"environment",icon:"drop",category:"environment",name:{ru:"Экологические исследования",kg:"Экологиялык изилдөөлөр",en:"Environmental analysis"},desc:{ru:"Анализ воды, почвы и пыли на фильтрах для задач экологического мониторинга.",kg:"Экологиялык мониторинг үчүн сууну, топуракты жана фильтрлердеги чаңды анализдөө.",en:"Water, soil and dust-on-filter analysis for environmental monitoring."},method:{ru:"На сайте упомянуты классические химические методы, ICP-AES, ICP-MS, ионная хроматография и статические тесты ARD.",kg:"Сайтта классикалык химиялык методдор, ICP-AES, ICP-MS, иондук хроматография жана ARD статикалык тесттери көрсөтүлгөн.",en:"Current pages mention classical wet chemistry, ICP-AES, ICP-MS, ion chromatography and static ARD tests."},samples:{ru:"Вода, почва, пыль на фильтрах; другие материалы — по предварительному согласованию.",kg:"Суу, топурак, фильтрлердеги чаң; башка материалдар алдын ала макулдашуу боюнча.",en:"Water, soil and dust on filters; other materials by prior agreement."},requirements:{ru:"Для воды критичны тара, консервация и срок доставки. Конкретные инструкции выдаются под выбранный показатель.",kg:"Суу үчүн идиш, консервация жана жеткирүү мөөнөтү маанилүү. Так нускама тандалган көрсөткүчкө жараша берилет.",en:"Container, preservation and delivery time can matter for water samples. Confirm instructions for the selected analytes."},result:{ru:"Результаты по согласованным показателям и материалам в установленном формате.",kg:"Макулдашылган көрсөткүчтөр жана материалдар боюнча белгиленген форматтагы жыйынтыктар.",en:"Results for the agreed analytes and sample materials in the specified format."},material:{ru:"Вода / почва / пыль · химические методы",kg:"Суу / топурак / чаң · химиялык методдор",en:"Water / soil / dust · chemical methods"}},
+  {id:"multi-element",icon:"bars",category:"multi",name:{ru:"Многоэлементный анализ",kg:"Көп элементтүү анализ",en:"Multi-element analysis"},desc:{ru:"Определение набора элементов для геологоразведочных и технологических задач.",kg:"Геологиялык чалгындоо жана технологиялык тапшырмалар үчүн элементтердин курамын аныктоо.",en:"Element suites for exploration and metallurgical applications."},method:{ru:"Для элементного анализа руд и горных пород применяют WD XRF на Zetium Minerals. Другие методы включают ICP-AES и ICP-MS после разложения царской водкой или четырьмя кислотами. Выбор зависит от материала и определяемых элементов.",kg:"Рудалар менен тоо тектеринин элементтик курамын Zetium Minerals аспабында WD XRF ыкмасы менен аныкташат. Үлгүнү падыша арагында же төрт кислотада ажыраткандан кийин ICP-AES жана ICP-MS ыкмалары да колдонулат. Ыкма материалга жана аныкталуучу элементтерге жараша тандалат.",en:"WD XRF on the Zetium Minerals spectrometer is used for elemental analysis of ores and rocks. Other methods include ICP-AES and ICP-MS following aqua regia or four-acid digestion. Method selection depends on the material and target elements."},samples:{ru:"Керн, порода, руда, концентрат и металлургические материалы по согласованной методике.",kg:"Макулдашылган методго ылайык керн, тоо тектери, руда, концентрат жана металлургиялык материалдар.",en:"Drill core, rocks, ore, concentrates and metallurgical materials, subject to method review."},requirements:{ru:"Укажите целевые элементы, тип матрицы, ожидаемый диапазон и назначение анализа.",kg:"Максаттуу элементтерди, матрицанын түрүн, күтүлгөн диапазонду жана анализдин максатын көрсөтүңүз.",en:"Provide target elements, sample matrix, expected range and intended use of the results."},result:{ru:"Результаты по согласованному набору показателей с указанием применённого пакета.",kg:"Макулдашылган көрсөткүчтөр боюнча колдонулган пакет көрсөтүлгөн жыйынтыктар.",en:"Results for the agreed suite, with the selected analytical package identified."},material:{ru:"Порода / руда · ICP-AES / ICP-MS",kg:"Тоо теги / руда · ICP-AES / ICP-MS",en:"Rock / ore · ICP-AES / ICP-MS"}},
+  {id:"metallurgy",icon:"flask",category:"metallurgy",name:{ru:"Металлургические испытания",kg:"Металлургиялык сыноолор",en:"Metallurgical testing"},desc:{ru:"Лабораторные исследования для оценки извлечения и технологических параметров руды.",kg:"Руданы бөлүп алуу жана технологиялык көрсөткүчтөрүн баалоо үчүн лабораториялык изилдөөлөр.",en:"Laboratory studies to assess recovery and metallurgical performance."},method:{ru:"Испытания включают бутылочное и колонное выщелачивание, флотацию на машинах Outotec и Denver и гравитационное обогащение на концентраторе Кнельсона.",kg:"Сыноолорго бөтөлкөдө жана колоннада эритип бөлүп алуу, Outotec жана Denver машиналарында флотациялоо жана Кнельсон концентраторунда гравитациялык байытуу кирет.",en:"Tests include bottle and column leaching, flotation in Outotec and Denver machines, and gravity concentration using a Knelson concentrator."},samples:{ru:"Руды, концентраты, активированный уголь, растворы и другие технологические материалы.",kg:"Руда, концентрат, активдештирилген көмүр, эритмелер жана башка технологиялык материалдар.",en:"Ores, concentrates, activated carbon, solutions and other process materials."},requirements:{ru:"Программа, масса и крупность зависят от теста. До отправки согласовать план испытаний и подготовку материала.",kg:"Программанын, массанын жана өлчөмдүн талаптары тестке жараша болот. Жөнөтүүдөн мурда сыноо планын макулдашуу керек.",en:"Program, mass and particle size depend on the test. Agree on the test plan and preparation before shipment."},result:{ru:"Результаты согласованной программы испытаний и аналитических измерений.",kg:"Макулдашылган сыноо программасынын жана аналитикалык өлчөөлөрдүн жыйынтыктары.",en:"Results from the agreed test program and supporting analytical measurements."},material:{ru:"Руда / концентрат · тестовая программа",kg:"Руда / концентрат · сыноо программасы",en:"Ore / concentrate · test program"}},
+  {id:"environment",icon:"drop",category:"environment",name:{ru:"Экологические исследования",kg:"Экологиялык изилдөөлөр",en:"Environmental analysis"},desc:{ru:"Анализ воды, почвы и пыли на фильтрах для задач экологического мониторинга.",kg:"Экологиялык мониторинг үчүн сууну, топуракты жана фильтрлердеги чаңды анализдөө.",en:"Water, soil and dust-on-filter analysis for environmental monitoring."},method:{ru:"Пробы окружающей среды исследуют методом GC-MS на приборе PerkinElmer. Также применяют химические методы, ICP-AES, ICP-MS, ионную хроматографию и статические тесты ARD.",kg:"Айлана-чөйрөнүн үлгүлөрүн PerkinElmer аспабында GC-MS ыкмасы менен талдашат. Химиялык ыкмалар, ICP-AES, ICP-MS, иондук хроматография жана статикалык ARD сыноолору да колдонулат.",en:"Environmental samples are analysed by GC-MS on a PerkinElmer instrument. Other methods include wet chemistry, ICP-AES, ICP-MS, ion chromatography and static ARD tests."},samples:{ru:"Вода, почва, пыль на фильтрах; другие материалы — по предварительному согласованию.",kg:"Суу, топурак, фильтрлердеги чаң; башка материалдар алдын ала макулдашуу боюнча.",en:"Water, soil and dust on filters; other materials by prior agreement."},requirements:{ru:"Для воды критичны тара, консервация и срок доставки. Конкретные инструкции выдаются под выбранный показатель.",kg:"Суу үчүн идиш, консервация жана жеткирүү мөөнөтү маанилүү. Так нускама тандалган көрсөткүчкө жараша берилет.",en:"Container, preservation and delivery time can matter for water samples. Confirm instructions for the selected analytes."},result:{ru:"Результаты по согласованным показателям и материалам в установленном формате.",kg:"Макулдашылган көрсөткүчтөр жана материалдар боюнча белгиленген форматтагы жыйынтыктар.",en:"Results for the agreed analytes and sample materials in the specified format."},material:{ru:"Вода / почва / пыль · химические методы",kg:"Суу / топурак / чаң · химиялык методдор",en:"Water / soil / dust · chemical methods"}},
   {id:"inspection",icon:"check",category:"inspection",name:{ru:"Инспекция и отбор проб",kg:"Инспекция жана үлгү алуу",en:"Inspection and sampling"},desc:{ru:"Инспекция руды и продуктов переработки, отбор проб и определение влажности.",kg:"Руданы жана кайра иштетүү продуктуларын инспекциялоо, үлгү алуу жана нымдуулукту аныктоо.",en:"Inspection of ores and products, sampling and moisture determination."},method:{ru:"На сайте описаны инспекции отгрузки и приёмки, пробоподготовка, химические испытания и оформление документов.",kg:"Сайтта жөнөтүү жана кабыл алуу инспекциясы, үлгү даярдоо, химиялык сыноолор жана документтерди тариздөө сүрөттөлгөн.",en:"The current website describes shipment and receipt inspection, sample preparation, chemical testing and reporting."},samples:{ru:"Руды и продукты переработки; отбор воды, почвы или угля — по применимым стандартам и согласованной задаче.",kg:"Руда жана кайра иштетүү продуктулары; суу, топурак же көмүрдөн үлгү алуу — тиешелүү стандарттар жана тапшырма боюнча.",en:"Ores and products; water, soil or coal sampling to applicable standards and agreed scope."},requirements:{ru:"До работ согласовать объект, место, дату, схему отбора, стороны и комплект сопроводительных документов.",kg:"Ишке чейин объектти, жерди, датаны, үлгү алуу схемасын, тараптарды жана коштоочу документтерди макулдашуу керек.",en:"Agree on the lot, location, date, sampling plan, parties and required documentation before work."},result:{ru:"Инспекционные и аналитические документы в объёме, согласованном до начала работ.",kg:"Иш башталганга чейин макулдашылган көлөмдөгү инспекциялык жана аналитикалык документтер.",en:"Inspection and analytical documentation within the scope agreed before work begins."},material:{ru:"Руда и продукты переработки · инспекция / отбор",kg:"Руда жана кайра иштетүү продуктулары · инспекция / үлгү алуу",en:"Ore and products · inspection / sampling"}}
 ];
 
@@ -425,7 +575,7 @@ function renderSearchResults() {
  {name:t("nav.contacts"),desc:t("contact.address"),href:"index.html#contacts"}
  ],(content?.pages||[]).filter(p=>p.kind==="custom"&&p.status==="published").map(p=>({name:localized(p.title),desc:localized(p.description),href:"page.html?slug="+encodeURIComponent(p.slug)})),
  (content?.documents||[]).map(d=>({name:localized(d.title),desc:localized(d.caption),href:window.saelCmsSafeUrl?.(d.url)||"index.html#certificates"})),
- (content?.equipment||[]).map(e=>({name:e.model,desc:localized(e.description),href:"about.html#equipment"}))).filter(x=>!q||(x.name+" "+x.desc).toLowerCase().includes(q));
+ (content?.equipment||equipmentCatalog).filter(e=>e.status!=="draft"&&e.enabled!==false).map(e=>({name:e.model,desc:[e.type,e.manufacturer,localized(e.description)].filter(Boolean).join(" · "),href:"about.html#equipment"}))).filter(x=>!q||(x.name+" "+x.desc).toLowerCase().includes(q));
  target.innerHTML=rows.length?rows.slice(0,12).map(x=>'<a class="search-result" href="'+escapeText(x.href)+'">'+escapeText(x.name)+'<span>'+escapeText(x.desc)+'</span></a>').join(""):'<p class="search-empty">'+t("search.empty")+'</p>';
 }
 const servicePageUi = {
@@ -493,13 +643,7 @@ function renderAbout() {
     en:{history:"History",activities:"Service areas",equipment:"Equipment",quality:"Quality control",allServices:"All laboratory services",documents:"Accreditations and certificates",photo:"SAEL · analytical laboratory",balances:"Laboratory balances",electronic:"Electronic balances",aes:"Multi-element analysis",ms:"Trace element analysis",aas:"Metals determination",analyzer:"Laboratory analysis",ic:"Ion analysis",spectro:"Environmental analysis",weighing:"Sample weighing"}
   }[locale];
   for (const key of Object.keys(ui)) if (copy[locale]["aboutUi."+key] !== undefined) ui[key]=copy[locale]["aboutUi."+key];
-  const inventory = [
-    ["ICP-AES","Optima 5300DV","PerkinElmer","aes"],["ICP-AES","Agilent 5110","Agilent Technologies","aes"],
-    ["ICP-MS","ELAN DRC-e","PerkinElmer","ms"],["ICP-MS","Agilent 7800","Agilent Technologies","ms"],
-    ["AAS","AAnalyst 400","PerkinElmer","aas"],["AAS","Agilent 240AA","Agilent Technologies","aas"],
-    ["LECO","DL144","LECO","analyzer"],["IC","Dionex ICS-1000","Dionex","ic"],
-    ["SPECTRO",{ru:"Спектрофотометры",kg:"Спектрофотометрлер",en:"Spectrophotometers"}[locale],"Camspec · Hach","spectro"],["BALANCE",ui.balances,ui.electronic,"weighing"]
-  ];
+  const inventory = equipmentCatalog;
   document.getElementById("about-title").textContent = page.title;
   document.getElementById("about-lead").textContent = page.lead;
   document.getElementById("about-breadcrumb").innerHTML = '<a href="index.html">'+esc(servicePageUi[locale].home)+'</a><span>›</span><b>'+esc(page.title)+'</b>';
@@ -514,9 +658,10 @@ function renderAbout() {
     '<section class="service-body-section" id="company-overview"><div class="wrap service-editorial-grid"><div class="service-section-label"><p class="eyebrow">01 / '+esc(page.eyebrow)+'</p><h2>'+esc(page.overviewTitle)+'</h2></div><div class="service-prose">'+page.overview.map(function(p){return '<p>'+esc(p)+'</p>';}).join("")+'</div></div></section>'+
     '<section class="service-body-section service-body-section-alt" id="company-history"><div class="wrap"><div class="section-head"><div><p class="eyebrow">02 / '+esc(ui.history)+'</p><h2>'+esc(page.historyTitle)+'</h2></div></div><div class="about-timeline">'+page.timeline.map(function(item){return '<article class="about-history-event"><b>'+esc(item[0])+'</b><div><h3>'+esc(item[1])+'</h3><p>'+esc(item[2])+'</p></div></article>';}).join("")+'</div></div></section>'+
     '<section class="service-body-section" id="company-services"><div class="wrap"><div class="section-head"><div><p class="eyebrow">03 / '+esc(ui.activities)+'</p><h2>'+esc(page.capabilitiesTitle)+'</h2></div><a class="text-link" href="index.html#services">'+esc(ui.allServices)+' <span aria-hidden="true">→</span></a></div><div class="about-capabilities-grid">'+page.capabilities.map(function(item,i){return '<a class="about-capability" href="'+capabilityHref(item,i)+'"><span>0'+(i+1)+'</span><h3>'+esc(item[0])+'</h3><p>'+esc(item[1])+'</p><b aria-hidden="true">↗</b></a>';}).join("")+'</div></div></section>'+
-    '<section class="service-body-section service-body-section-alt" id="equipment"><div class="wrap"><div class="section-head"><div><p class="eyebrow">04 / '+esc(ui.equipment)+'</p><h2>'+esc(page.equipmentTitle)+'</h2></div><p class="section-intro">'+esc(page.equipmentIntro)+'</p></div><div class="about-equipment-grid">'+inventory.map(function(item){return '<article class="about-equipment-card"><span>'+esc(item[0])+'</span><h3>'+esc(item[1])+'</h3><p>'+esc(item[2])+'</p><small>'+esc(ui[item[3]])+'</small></article>';}).join("")+'</div></div></section>'+
+    '<section class="service-body-section service-body-section-alt" id="equipment"><div class="wrap"><div class="section-head"><div><p class="eyebrow">04 / '+esc(ui.equipment)+'</p><h2>'+esc(page.equipmentTitle)+'</h2></div><p class="section-intro">'+esc(page.equipmentIntro)+'</p></div><div class="about-equipment-grid"></div></div></section>'+
     '<section class="service-result-band" id="company-quality"><div class="wrap service-result-grid"><div><p class="eyebrow eyebrow-light">05 / '+esc(ui.quality)+'</p><h2>'+esc(page.qualityTitle)+'</h2></div><div><p>'+esc(page.qualityText)+'</p><ul class="about-quality-list">'+page.qualityBullets.map(function(item){return '<li>'+esc(item)+'</li>';}).join("")+'</ul><a class="text-link" href="index.html#certificates">'+esc(ui.documents)+' <span aria-hidden="true">↗</span></a></div></div></section>'+
     '<section class="service-next-section" id="company-next"><div class="wrap service-next-grid"><div><p class="eyebrow">'+t("quote.eyebrow")+'</p><h2>'+esc(page.ctaTitle)+'</h2><p>'+esc(page.ctaText)+'</p></div><div><a class="button button-primary" href="index.html#request">'+t("nav.cta")+' <span aria-hidden="true">↗</span></a></div></div></section>';
+  if (!window.saelCmsContent) window.saelRenderEquipment?.(inventory, locale);
   document.title = page.title+" — SAEL";
   document.querySelector('meta[name="description"]').content = page.lead;
   document.querySelector('meta[property="og:title"]').content = document.title;
@@ -541,6 +686,7 @@ function applyLocale(next) {
   }[locale];
   if (!servedLocale || window.saelCmsContent) {
     renderServices(); renderProcess(); renderClientSteps(); renderFaq(); renderPrice(); renderSearchResults(); renderDetail(); renderAbout();
+    if (!window.saelCmsContent && document.querySelector(".equipment-grid")) window.saelRenderEquipment?.(equipmentCatalog, locale);
   }
   if (waitingForPublishedPrices()) {
     const count = document.getElementById("price-catalog-count");

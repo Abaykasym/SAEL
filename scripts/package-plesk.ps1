@@ -10,6 +10,7 @@ $appRoot = Join-Path $buildRoot 'sael-site'
 $publicRoot = Join-Path $appRoot 'public'
 New-Item -ItemType Directory -Path (Join-Path $publicRoot 'admin') -Force | Out-Null
 $privateFiles = @('server.js','site-assets.js','site-seo.js','site-routes.js','public-pages.js','legacy-urls.js','quote-requests.js','quote-discussions.js','inquiry-journal.js','cms-server.js','cms-setup.js','cms-reset-password.js','cms-seed.json','assistant-server.js','assistant-journal.js','assistant-ai.js','assistant-knowledge.js','assistant-config.js','support-mail.js','support-prices.js','package.json','package-lock.json','.env.example','README.md','DEPLOY_PLESK.md','RELEASE_CHECK.md','ADMIN_GUIDE.md','ASSISTANT_GUIDE.md')
+$privateFiles += @('cms-equipment-update.js','cms-equipment-legacy.json')
 $publicFiles = @('analytics.js','site-routes.js','styles.css','about.css','service-details.css','cms-public.css','app.js','quote-builder.js','about-content.js','service-content.js','price-translations.js','cms-client.js','assistant-client.js','assistant.css')
 foreach ($file in $privateFiles) { Copy-Item -LiteralPath (Join-Path $sourceRoot $file) -Destination (Join-Path $appRoot $file) }
 $privateScripts = New-Item -ItemType Directory -Path (Join-Path $appRoot 'scripts') -Force

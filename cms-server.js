@@ -11,6 +11,7 @@ const scrypt = promisify(crypto.scrypt);
 const gzip = promisify(require("node:zlib").gzip);
 const { defaultAssistant } = require("./assistant-config");
 const { siteImagePath } = require("./site-assets");
+const { updateEquipmentCatalog, EQUIPMENT_REVISION } = require("./cms-equipment-update");
 const { handleSupportPrices } = require("./support-prices");
 
 const COOKIE = "sael_cms_session";
@@ -199,6 +200,9 @@ function validateContent(content) {
       ids.add(item.id);
     });
   }
+  for (const item of content.equipment) {
+    if (item.image && !siteImagePath(item.image)) fail(400, "invalid_content");
+  }
   for (const lang of ["ru", "kg", "en"]) {
     if (!object(content.copy[lang]) || !object(content.categories[lang]) || !Array.isArray(content.faqs[lang]) || !Array.isArray(content.clientSteps[lang]) || !Array.isArray(content.processSteps[lang])) fail(400, "invalid_content");
     validateFaqPairs(content.faqs[lang], "главная, " + lang.toUpperCase());
@@ -364,12 +368,34 @@ function createCms(options) {
       return { totpEnabled: !!user.totpSecret };
     });
   }
-  function seedEnvelope() { const content = clone(typeof options.seed === "function" ? options.seed() : options.seed); validateContent(content); return { schemaVersion: 1, revision: 1, updatedAt: new Date().toISOString(), content }; }
+  function seedContent() { return typeof options.seed === "function" ? options.seed() : options.seed; }
+  function seedEnvelope() { const content = clone(seedContent()); validateContent(content); return { schemaVersion: 1, equipmentRevision: EQUIPMENT_REVISION, revision: 1, updatedAt: new Date().toISOString(), content }; }
+  function needsEquipmentUpdate(state) {
+    return !(state.equipmentRevision >= EQUIPMENT_REVISION) && seedContent()?.equipment?.some(item => item.id === "equipment-zetium");
+  }
+  function migratedEquipment(state) {
+    const next = { ...state, content: clone(state.content), equipmentRevision: EQUIPMENT_REVISION };
+    updateEquipmentCatalog(next.content, seedContent());
+    return next;
+  }
   async function content() {
     await ready;
     if (!fs.existsSync(files.content)) await mutate(async () => { if (!fs.existsSync(files.content)) await atomic(files.content, seedEnvelope()); });
-    const state = await read(files.content, null);
+    let state = await read(files.content, null);
     if (!state || !object(state.content) || !Number.isSafeInteger(state.revision)) fail(503, "store_invalid");
+    if (needsEquipmentUpdate(state)) {
+      state = await mutate(async () => {
+        const previous = await read(files.content, null);
+        if (!needsEquipmentUpdate(previous)) return previous;
+        const updated = migratedEquipment(previous);
+        updated.revision++;
+        updated.updatedAt = new Date().toISOString();
+        await backup(previous);
+        await atomic(files.content, updated);
+        await audit("system", "equipment_updated", { revision: updated.revision });
+        return updated;
+      });
+    }
     if (!state.content.assistant) state.content.assistant=defaultAssistant();
     return state;
   }
@@ -894,8 +920,9 @@ function createCms(options) {
           requireAdmin(actor);
           const previous = await read(files.content, null); if (!previous || previous.revision !== input.revision) fail(409, "revision_conflict", { revision: previous?.revision });
           const snapshot = await read(path.join(backupDir, restore[1]), null); if (!snapshot || !object(snapshot.content)) fail(404, "backup_not_found");
-          validateContent(snapshot.content);
-          const next = { schemaVersion: 1, revision: previous.revision + 1, updatedAt: new Date().toISOString(), content: clone(snapshot.content) };
+          const restored = needsEquipmentUpdate(snapshot) ? migratedEquipment(snapshot) : snapshot;
+          validateContent(restored.content);
+          const next = { ...restored, revision: previous.revision + 1, updatedAt: new Date().toISOString() };
           await backup(previous); await atomic(files.content, next); await audit(actor.username, "content_restored", { sourceRevision: snapshot.revision, revision: next.revision }); return next;
         });
         json(res, 200, { content: state.content, revision: state.revision, updatedAt: state.updatedAt }); return true;
@@ -924,7 +951,7 @@ function createCms(options) {
             };
           }
           validateContent(updated);
-          const next = { schemaVersion: 1, revision: previous.revision + 1, updatedAt: new Date().toISOString(), content: updated };
+          const next = { ...previous, revision: previous.revision + 1, updatedAt: new Date().toISOString(), content: updated };
           await backup(previous);
           await atomic(files.content, next);
           await audit(user.username, admin ? "content_saved" : "assistant_knowledge_saved", { revision: next.revision });

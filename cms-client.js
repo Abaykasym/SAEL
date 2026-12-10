@@ -330,6 +330,52 @@
       const extra = element("section", "cms-page-extra cms-section"); const wrap = element("div", "wrap"); wrap.append(blocksNode(page.blocks, locale)); extra.append(wrap); main.append(extra);
     }
   }
+  function renderEquipment(items, locale) {
+    const stockNames = {
+      "Спектрофотометры": { kg: "Спектрофотометрлер", en: "Spectrophotometers" },
+      "Лабораторные весы": { kg: "Лабораториялык таразалар", en: "Laboratory balances" },
+      "Электронные весы": { kg: "Электрондук таразалар", en: "Electronic balances" }
+    };
+    for (const container of document.querySelectorAll(".equipment-grid, .about-equipment-grid")) {
+      const home = container.classList.contains("equipment-grid");
+      const cards = document.createDocumentFragment();
+      for (const item of items.filter(item => published(item) && (!home || item.showOnHome !== false))) {
+        const featured = item.id === "equipment-zetium";
+        const card = element("article", home ? "equipment-card" : "about-equipment-card");
+        if (featured) card.classList.add("equipment-featured");
+        const copy = element("div", "equipment-copy");
+        if (item.type && item.type !== item.model) copy.append(element("span", "equip-index", item.type));
+        copy.append(element("h3", "", stockNames[item.model]?.[locale] || item.model || ""));
+        if (item.manufacturer) copy.append(element("p", "", stockNames[item.manufacturer]?.[locale] || item.manufacturer));
+        if (home) copy.append(element("div", "equip-rule"));
+        copy.append(element(home ? "span" : "small", home ? "equip-purpose" : "", localeText(item.description, locale)));
+        const url = safeUrl(item.url);
+        if (/^https?:\/\//i.test(url)) {
+          const labels = { ru: "Каталог производителя", kg: "Өндүрүүчүнүн каталогу", en: "Manufacturer’s catalogue" };
+          const link = element("a", "text-link equipment-product-link", labels[locale] + " ↗");
+          link.href = url;
+          copy.append(link);
+        }
+        card.append(copy);
+        const src = safeUrl(item.image, true);
+        if (src) {
+          const image = element("img", "equipment-photo");
+          image.alt = "";
+          image.loading = "lazy";
+          image.decoding = "async";
+          if (src === "assets/source-sael/photos/zetium-minerals.webp") {
+            image.width = 774;
+            image.height = 1089;
+          }
+          image.src = src;
+          card.append(image);
+        }
+        cards.append(card);
+      }
+      container.replaceChildren(cards);
+    }
+  }
+  window.saelRenderEquipment = renderEquipment;
   function renderCollections(locale) {
     const content = state.content;
     if (Array.isArray(content.documents)) document.querySelectorAll(".certificate-grid").forEach(container => {
@@ -352,17 +398,7 @@
         target.append(element("span", "", item.name || "")); container.append(row);
       }
     });
-    if (Array.isArray(content.equipment)) {
-      for (const selector of [".equipment-grid", ".about-equipment-grid"]) document.querySelectorAll(selector).forEach(container => {
-        const home = selector === ".equipment-grid"; container.replaceChildren();
-        for (const [index, item] of content.equipment.filter(item => published(item) && (!home || item.showOnHome !== false)).entries()) {
-          const card = element("article", home ? "equipment-card" : "about-equipment-card");
-          card.append(element("span", home ? "equip-index" : "", (home ? String(index + 1).padStart(2, "0") + " / " : "") + (item.type || "")), element("h3", "", item.model || ""), element("p", "", item.manufacturer || ""));
-          if (home) card.append(element("div", "equip-rule"));
-          card.append(element(home ? "span" : "small", home ? "equip-purpose" : "", localeText(item.description, locale))); container.append(card);
-        }
-      });
-    }
+    if (Array.isArray(content.equipment)) renderEquipment(content.equipment, locale);
   }
   function youtubeId(url) {
     try {

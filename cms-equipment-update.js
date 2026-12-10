@@ -1,0 +1,78 @@
+"use strict";
+
+const legacy = require("./cms-equipment-legacy.json");
+const EQUIPMENT_REVISION = 1;
+const additions = ["equipment-zetium", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson"];
+const normalize = value => String(value || "").toLowerCase().replace(/[\s.·‐‑–—-]+/g, "");
+const retiredModels = new Set(["optima5300dv", "elandrce", "aanalyst400"]);
+
+function updateDefault(target, key, before, after) {
+  if (target && target[key] === before && after !== undefined) target[key] = after;
+}
+
+function insertMethod(methods, method, position) {
+  if (method && !methods.some(row => row?.title === method.title || row?.text === method.text)) {
+    methods.splice(position, 0, structuredClone(method));
+  }
+}
+
+function updateServiceDetails(current, defaults, lang, old) {
+  const multi = current["multi-element"]?.[lang], newMulti = defaults["multi-element"][lang];
+  if (multi) {
+    for (const [key, value] of Object.entries(old.multiElement)) updateDefault(multi, key, value, newMulti[key]);
+    if (Array.isArray(multi.methods)) insertMethod(multi.methods, newMulti.methods.find(row => row.title.includes("WD XRF")), 0);
+  }
+  const metallurgy = current.metallurgy?.[lang], newMetallurgy = defaults.metallurgy[lang];
+  if (Array.isArray(metallurgy?.overview)) {
+    const index = metallurgy.overview.indexOf(old.metallurgyOverview);
+    if (index >= 0) metallurgy.overview[index] = newMetallurgy.overview[1];
+  }
+  if (Array.isArray(metallurgy?.methods)) {
+    const methods = metallurgy.methods;
+    const combined = methods.find(row => row?.title === old.combinedMethod.title || row?.text === old.combinedMethod.text);
+    const flotation = newMetallurgy.methods.find(row => row.title.includes("Outotec"));
+    const gravity = newMetallurgy.methods.find(row => /Кнельсон|Knelson/i.test(row.title));
+    if (combined && flotation) {
+      for (const key of ["title", "text"]) updateDefault(combined, key, old.combinedMethod[key], flotation[key]);
+    } else insertMethod(methods, flotation, methods.length);
+    insertMethod(methods, gravity, combined ? methods.indexOf(combined) + 1 : methods.length);
+  }
+  const environment = current.environment?.[lang], newEnvironment = defaults.environment[lang];
+  if (Array.isArray(environment?.methods)) {
+    const water = environment.methods.find(row => row?.title === old.waterMethod.title || row?.text === old.waterMethod.text);
+    const nextWater = newEnvironment.methods.find(row => row.title === old.waterMethod.title);
+    if (nextWater) updateDefault(water, "text", old.waterMethod.text, nextWater.text);
+    insertMethod(environment.methods, newEnvironment.methods.find(row => row.title.includes("GC-MS")), 0);
+  }
+}
+
+// Runs once per stored revision. Only known previous default text may be replaced.
+function updateEquipmentCatalog(content, seed) {
+  const remaining = content.equipment.filter(item => !retiredModels.has(normalize(item.model)));
+  const featured = [];
+  for (const id of additions) {
+    const item = seed.equipment.find(row => row.id === id);
+    if (!item) continue;
+    let index = remaining.findIndex(row => row.id === id);
+    if (index < 0) index = remaining.findIndex(row => normalize(row.model) === normalize(item.model)
+      && (!item.manufacturer || normalize(row.manufacturer) === normalize(item.manufacturer)));
+    if (index < 0) featured.push(structuredClone(item));
+    else {
+      const existing = remaining.splice(index, 1)[0];
+      featured.push({ ...structuredClone(item), ...existing, id });
+    }
+  }
+  content.equipment = featured.concat(remaining);
+  for (const [lang, old] of Object.entries(legacy)) {
+    updateDefault(content.copy?.[lang], "equipment.intro", old.homeIntro, seed.copy[lang]["equipment.intro"]);
+    updateDefault(content.aboutContent?.[lang], "equipmentIntro", old.aboutIntro, seed.aboutContent[lang].equipmentIntro);
+    for (const [id, previous] of Object.entries(old.serviceMethods)) {
+      const current = content.services.find(row => row.id === id);
+      const canonical = seed.services.find(row => row.id === id);
+      if (canonical) updateDefault(current?.method, lang, previous, canonical.method?.[lang]);
+    }
+    updateServiceDetails(content.serviceContent, seed.serviceContent, lang, old);
+  }
+}
+
+module.exports = { updateEquipmentCatalog, EQUIPMENT_REVISION };

@@ -1,0 +1,71 @@
+{
+  "ru": {
+    "homeIntro": "Спектрометры ICP-AES и ICP-MS для многоэлементного анализа, следовых концентраций и экологических исследований.",
+    "aboutIntro": "ICP-AES, ICP-MS, атомная абсорбция, ионная хроматография и спектрофотометрия дополняются оборудованием для подготовки и взвешивания проб.",
+    "serviceMethods": {
+      "multi-element": "На текущих страницах описаны aqua regia, четырёхкислотное разложение, ICP-AES и ICP-MS. Выбор зависит от минералогии и элементов.",
+      "metallurgy": "На сайте указаны бутылочное и колонное выщелачивание, гравитационные тесты на Knelson и флотационные испытания.",
+      "environment": "На сайте упомянуты классические химические методы, ICP-AES, ICP-MS, ионная хроматография и статические тесты ARD."
+    },
+    "multiElement": {
+      "lead": "Многоэлементные пакеты ICP-MS и ICP-AES для геологоразведки и технологических материалов. Выбор разложения определяет, какую часть элемента показывает результат.",
+      "overviewTitle": "От минералогии — к подходящему разложению",
+      "methodsTitle": "Методы разложения и измерения"
+    },
+    "metallurgyOverview": "Лабораторная база включает бутылочные агитаторы, колонны для перколяционного выщелачивания, концентратор Knelson и флотационное оборудование Svedala. Объём материала и подготовку согласуют до отправки.",
+    "combinedMethod": {
+      "title": "Гравитация и флотация",
+      "text": "Гравитационное концентрирование на Knelson и флотационные тесты на лабораторном оборудовании Svedala включаются в согласованную программу технологических исследований."
+    },
+    "waterMethod": {
+      "title": "Вода",
+      "text": "Выбор показателей может включать физико-химические параметры, ионы и металлы. Для программы применяются методы мокрой химии, ICP-AES, ICP-MS и ионной хроматографии."
+    }
+  },
+  "kg": {
+    "homeIntro": "Көп элементтүү талдоо, из концентрациялары жана экологиялык изилдөөлөр үчүн ICP-AES жана ICP-MS спектрометрлери.",
+    "aboutIntro": "ICP-AES, ICP-MS, атомдук абсорбция, иондук хроматография жана спектрофотометрия үлгүлөрдү даярдоо жана таразага тартуу жабдуулары менен толукталат.",
+    "serviceMethods": {
+      "multi-element": "Учурдагы барактарда aqua regia, төрт кислота менен ажыратуу, ICP-AES жана ICP-MS көрсөтүлгөн. Тандоо минералогияга жана элементтерге жараша болот.",
+      "metallurgy": "Сайтта бөтөлкө жана колонкада эритүү, Knelson менен гравитациялык жана флотациялык сыноолор көрсөтүлгөн.",
+      "environment": "Сайтта классикалык химиялык методдор, ICP-AES, ICP-MS, иондук хроматография жана ARD статикалык тесттери көрсөтүлгөн."
+    },
+    "multiElement": {
+      "lead": "Геологиялык чалгындоо жана технологиялык материалдар үчүн ICP-MS жана ICP-AES көп элементтүү пакеттери. Ажыратуу ыкмасы жыйынтык элементтин кайсы бөлүгүн көрсөтөрүн аныктайт.",
+      "overviewTitle": "Минералогияга жараша ажыратуу ыкмасын тандоо",
+      "methodsTitle": "Ажыратуу жана өлчөө ыкмалары"
+    },
+    "metallurgyOverview": "Лабораториялык базага бөтөлкө агитаторлору, перколяциялык эритүү колонкалары, Knelson концентратору жана Svedala флотация жабдуулары кирет. Материалдын көлөмү жана даярдалышы жөнөтүүдөн мурда макулдашылат.",
+    "combinedMethod": {
+      "title": "Гравитация жана флотация",
+      "text": "Knelson менен гравитациялык байытуу жана Svedala лабораториялык жабдуусунда флотациялык тесттер макулдашылган технологиялык изилдөө программасына киргизилет."
+    },
+    "waterMethod": {
+      "title": "Суу",
+      "text": "Көрсөткүчтөргө физикалык-химиялык параметрлер, иондор жана металлдар кириши мүмкүн. Программада нымдуу химия, ICP-AES, ICP-MS жана иондук хроматография колдонулат."
+    }
+  },
+  "en": {
+    "homeIntro": "ICP-AES and ICP-MS spectrometers for multi-element, trace-level and environmental analysis.",
+    "aboutIntro": "ICP-AES, ICP-MS, atomic absorption, ion chromatography and spectrophotometry are supported by sample preparation and weighing equipment.",
+    "serviceMethods": {
+      "multi-element": "Current pages describe aqua regia, four-acid digestion, ICP-AES and ICP-MS. Selection depends on mineralogy and target elements.",
+      "metallurgy": "The current website lists bottle and column leaching, Knelson gravity tests and flotation testing.",
+      "environment": "Current pages mention classical wet chemistry, ICP-AES, ICP-MS, ion chromatography and static ARD tests."
+    },
+    "multiElement": {
+      "lead": "ICP-MS and ICP-AES multi-element packages for exploration and process materials. The digestion determines which fraction of an element the result represents.",
+      "overviewTitle": "Choose the digestion to match the mineralogy",
+      "methodsTitle": "Digestion and measurement methods"
+    },
+    "metallurgyOverview": "The laboratory has bottle agitators, percolation leach columns, a Knelson concentrator and Svedala flotation equipment. Material quantity and preparation are agreed before shipment.",
+    "combinedMethod": {
+      "title": "Gravity and flotation",
+      "text": "Knelson gravity concentration and flotation tests using Svedala laboratory equipment can form part of the agreed metallurgical program."
+    },
+    "waterMethod": {
+      "title": "Water",
+      "text": "Programs may include physicochemical parameters, ions and metals. Methods include wet chemistry, ICP-AES, ICP-MS and ion chromatography."
+    }
+  }
+}

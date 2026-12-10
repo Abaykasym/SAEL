@@ -74,6 +74,7 @@ const PUBLIC_FILES = new Map([
   ["/assets/source-sael/photos/sample-preparation.jpg", ["assets/source-sael/photos/sample-preparation.jpg", "image/jpeg"]],
   ["/assets/source-sael/photos/precious-metals.jpg", ["assets/source-sael/photos/precious-metals.jpg", "image/jpeg"]],
   ["/assets/source-sael/photos/multi-element.jpg", ["assets/source-sael/photos/multi-element.jpg", "image/jpeg"]],
+  ["/assets/source-sael/photos/zetium-minerals.webp", ["assets/source-sael/photos/zetium-minerals.webp", "image/webp"]],
   ["/assets/source-sael/photos/metallurgy.jpg", ["assets/source-sael/photos/metallurgy.jpg", "image/jpeg"]],
   ["/assets/source-sael/photos/environment.jpg", ["assets/source-sael/photos/environment.jpg", "image/jpeg"]],
   ["/assets/source-sael/photos/inspection.jpg", ["assets/source-sael/photos/inspection.jpg", "image/jpeg"]],
