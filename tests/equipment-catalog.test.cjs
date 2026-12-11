@@ -8,7 +8,10 @@ const path = require("node:path");
 const seed = require("../cms-seed.json");
 const legacy = require("../cms-equipment-legacy.json");
 const { createCms } = require("../cms-server");
+const { updateEquipmentCatalog } = require("../cms-equipment-update");
 const seo = require("../site-seo");
+const merckPhoto = "assets/source-sael/photos/merck-millipore.webp";
+const oldMerckCatalog = "https://www.sigmaaldrich.com/US/en/products/water-purification";
 
 test("existing workers upgrade the equipment once, preserving editorial changes and price records", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "sael-equipment-"));
@@ -23,7 +26,7 @@ test("existing workers upgrade the equipment once, preserving editorial changes 
     { id: "equipment-1", model: "Optima 5300DV", manufacturer: "Perkin Elmer" },
     { id: "equipment-3", model: "ELAN DRC-e", manufacturer: "PerkinElmer" },
     { id: "equipment-5", model: "AAnalyst 400", manufacturer: "PerkinElmer" },
-    { id: "equipment-millipore", model: "Merck Millipore", status: "draft", description: { en: "Edited model description" } }
+    { id: "equipment-millipore", model: "Merck Millipore", image: "", url: oldMerckCatalog, status: "draft", description: { en: "Edited model description" } }
   ];
   before.copy.ru["equipment.intro"] = legacy.ru.homeIntro;
   before.copy.en["equipment.intro"] = "Custom equipment introduction";
@@ -42,6 +45,8 @@ test("existing workers upgrade the equipment once, preserving editorial changes 
     assert.deepEqual(content.equipment.map(row => row.id), ["equipment-zetium", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson", "kept"]);
     assert.equal(content.equipment[2].status, "draft");
     assert.equal(content.equipment[2].description.en, "Edited model description");
+    assert.equal(content.equipment[2].image, merckPhoto);
+    assert.ok(!Object.hasOwn(content.equipment[2], "url"));
     assert.equal(content.copy.ru["equipment.intro"], seed.copy.ru["equipment.intro"]);
     assert.equal(content.copy.en["equipment.intro"], "Custom equipment introduction");
     assert.equal(content.aboutContent.kg.equipmentIntro, seed.aboutContent.kg.equipmentIntro);
@@ -64,7 +69,46 @@ test("existing workers upgrade the equipment once, preserving editorial changes 
   assert.equal(restarted.content.equipment.some(row => row.id === "equipment-zetium"), false);
 });
 
-test("home and inventory HTML feature the Zetium image and localised catalogue in every language", async () => {
+test("revision one gains the Merck photo and retires catalogue links without recreating removed entries", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "sael-merck-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const cms = createCms({ root, seed });
+  await cms.ready;
+  const original = structuredClone(seed);
+  original.equipment = [
+    { id: "custom-equipment", model: "Custom", url: "https://edited.example/custom" },
+    { id: "equipment-millipore", model: "Millipore", description: { ru: "Описание администратора" }, image: "", url: oldMerckCatalog }
+  ];
+  original.copy.ru["equipment.intro"] = legacy.ru.homeIntro;
+  await fs.writeFile(path.join(cms.dataDir, "content.json"), JSON.stringify({ schemaVersion: 1, revision: 15, equipmentRevision: 1, content: original }));
+  const state = await cms.getContent();
+  assert.equal(state.revision, 16);
+  assert.equal(state.equipmentRevision, 2);
+  const expected = structuredClone(original);
+  expected.equipment[1].image = merckPhoto;
+  delete expected.equipment[1].url;
+  assert.deepEqual(state.content, expected);
+  const response = { setHeader() {}, end(payload) { this.payload = payload; } };
+  await cms.handle({ method: "GET", headers: {} }, response, "/api/cms/public");
+  assert.equal(response.statusCode, 200);
+  const rows = JSON.parse(response.payload).content.equipment;
+  assert.ok(rows.every(item => !Object.hasOwn(item, "url")));
+  assert.equal(rows[1].image, merckPhoto);
+  const restarted = createCms({ root, seed });
+  assert.deepEqual(await restarted.getContent(), state);
+
+  const custom = structuredClone(original);
+  custom.equipment[1].image = "uploads/custom.webp";
+  updateEquipmentCatalog(custom, seed, 1);
+  assert.equal(custom.equipment[1].image, "uploads/custom.webp");
+  custom.equipment = [];
+  updateEquipmentCatalog(custom, seed, 1);
+  assert.deepEqual(custom.equipment, []);
+});
+
+test("home and inventory show the instrument photos without catalogue links in every language", async () => {
+  const content = structuredClone(seed);
+  content.equipment.find(row => row.id === "equipment-millipore").url = oldMerckCatalog;
   for (const [id, filename] of [["home", "index.html"], ["about", "about.html"]]) {
     let template;
     try { template = await fs.readFile(path.join(__dirname, "..", filename), "utf8"); }
@@ -74,14 +118,15 @@ test("home and inventory HTML feature the Zetium image and localised catalogue i
     }
     for (const lang of ["ru", "kg", "en"]) {
       const page = seed.pages.find(item => item.id === id);
-      const html = seo.render(template, seed, page, lang, false, "", 1);
+      const html = seo.render(template, content, page, lang, false, "", 1);
       assert.match(html, /equipment-card equipment-featured/);
       assert.match(html, /class="equipment-photo" src="\/assets\/source-sael\/photos\/zetium-minerals\.webp"/);
       assert.match(html, /GC-MS/);
       assert.match(html, /Merck Millipore/);
       assert.match(html, /Outotec · Denver/);
       assert.match(html, /Knelson/);
-      assert.match(html, /class="text-link equipment-product-link" href="https:\/\/www.sigmaaldrich.com\//);
+      assert.match(html, /class="equipment-photo" src="\/assets\/source-sael\/photos\/merck-millipore\.webp" alt="" width="1447" height="1087"/);
+      assert.doesNotMatch(html, /equipment-product-link|sigmaaldrich\.com|malvernpanalytical\.com/);
       assert.doesNotMatch(html, /Optima 5300|ELAN DRC|AAnalyst 400/);
       assert.ok(html.includes(seed.equipment[0].description[lang]));
     }

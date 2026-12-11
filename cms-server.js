@@ -375,7 +375,7 @@ function createCms(options) {
   }
   function migratedEquipment(state) {
     const next = { ...state, content: clone(state.content), equipmentRevision: EQUIPMENT_REVISION };
-    updateEquipmentCatalog(next.content, seedContent());
+    updateEquipmentCatalog(next.content, seedContent(), state.equipmentRevision);
     return next;
   }
   async function content() {
@@ -575,6 +575,7 @@ function createCms(options) {
           const published = clone(state.content);
           delete published.assistant;
           for (const key of ["priceEntries","documents","partners","equipment","images"]) published[key] = published[key].filter(visibleRecord);
+          for (const item of published.equipment) delete item.url;
           for (const key of ["header","footer"]) published.menus[key] = published.menus[key].filter(visibleRecord);
           published.pages = published.pages.filter(p => p.status === "published");
           published.services = published.services.filter(s => s.status !== "draft" && !state.content.pages.some(p => p.kind === "service" && p.serviceId === s.id && p.status === "draft"));

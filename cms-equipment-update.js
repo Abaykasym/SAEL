@@ -1,7 +1,7 @@
 "use strict";
 
 const legacy = require("./cms-equipment-legacy.json");
-const EQUIPMENT_REVISION = 1;
+const EQUIPMENT_REVISION = 2;
 const additions = ["equipment-zetium", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson"];
 const normalize = value => String(value || "").toLowerCase().replace(/[\s.·‐‑–—-]+/g, "");
 const retiredModels = new Set(["optima5300dv", "elandrce", "aanalyst400"]);
@@ -46,8 +46,7 @@ function updateServiceDetails(current, defaults, lang, old) {
   }
 }
 
-// Runs once per stored revision. Only known previous default text may be replaced.
-function updateEquipmentCatalog(content, seed) {
+function installInitialCatalog(content, seed) {
   const remaining = content.equipment.filter(item => !retiredModels.has(normalize(item.model)));
   const featured = [];
   for (const id of additions) {
@@ -72,6 +71,22 @@ function updateEquipmentCatalog(content, seed) {
       if (canonical) updateDefault(current?.method, lang, previous, canonical.method?.[lang]);
     }
     updateServiceDetails(content.serviceContent, seed.serviceContent, lang, old);
+  }
+}
+
+const formerCatalogueLinks = new Set([
+  "https://www.malvernpanalytical.com/en/products/product-range/zetium/the-minerals-edition-of-zetium",
+  "https://www.sigmaaldrich.com/US/en/products/water-purification"
+]);
+
+function updateEquipmentCatalog(content, seed, previousRevision = 0) {
+  if (previousRevision < 1) installInitialCatalog(content, seed);
+  if (previousRevision < 2) {
+    const newPhoto = seed.equipment.find(row => row.id === "equipment-millipore")?.image;
+    for (const item of content.equipment) {
+      if (formerCatalogueLinks.has(item.url)) delete item.url;
+      if (item.id === "equipment-millipore" && newPhoto && !item.image) item.image = newPhoto;
+    }
   }
 }
 

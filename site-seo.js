@@ -56,10 +56,12 @@ function equipmentMarkup(items, lang, about = false) {
     "Лабораторные весы": { kg: "Лабораториялык таразалар", en: "Laboratory balances" },
     "Электронные весы": { kg: "Электрондук таразалар", en: "Electronic balances" }
   };
-  const catalogue = { ru: "Каталог производителя ↗", kg: "Өндүрүүчүнүн каталогу ↗", en: "Manufacturer’s catalogue ↗" };
+  const photoDimensions = {
+    "/assets/source-sael/photos/zetium-minerals.webp": ' width="774" height="1089"',
+    "/assets/source-sael/photos/merck-millipore.webp": ' width="1447" height="1087"'
+  };
   return items.filter(item => live(item) && (about || item.showOnHome !== false)).map(item => {
     const photo = siteImagePath(item.image);
-    const link = /^https?:\/\//i.test(item.url || "") && webLink(item.url);
     const css = (about ? "about-equipment-card" : "equipment-card") + (item.id === "equipment-zetium" ? " equipment-featured" : "");
     const description = esc(text(item.description, lang));
     return '<article class="' + css + '"><div class="equipment-copy">'
@@ -67,9 +69,8 @@ function equipmentMarkup(items, lang, about = false) {
       + '<h3>' + esc(stockNames[item.model]?.[lang] || text(item.model, lang)) + '</h3>'
       + (item.manufacturer ? '<p>' + esc(stockNames[item.manufacturer]?.[lang] || item.manufacturer) + '</p>' : "")
       + (about ? '<small>' + description + '</small>' : '<div class="equip-rule"></div><span class="equip-purpose">' + description + '</span>')
-      + (link ? '<a class="text-link equipment-product-link" href="' + esc(link) + '">' + catalogue[lang] + '</a>' : "")
       + '</div>' + (photo ? '<img class="equipment-photo" src="' + esc(photo) + '" alt=""'
-        + (photo === "/assets/source-sael/photos/zetium-minerals.webp" ? ' width="774" height="1089"' : "")
+        + (photoDimensions[photo] || "")
         + ' loading="lazy" decoding="async">' : "") + '</article>';
   }).join("");
 }

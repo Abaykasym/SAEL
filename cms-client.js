@@ -349,13 +349,6 @@
         if (item.manufacturer) copy.append(element("p", "", stockNames[item.manufacturer]?.[locale] || item.manufacturer));
         if (home) copy.append(element("div", "equip-rule"));
         copy.append(element(home ? "span" : "small", home ? "equip-purpose" : "", localeText(item.description, locale)));
-        const url = safeUrl(item.url);
-        if (/^https?:\/\//i.test(url)) {
-          const labels = { ru: "Каталог производителя", kg: "Өндүрүүчүнүн каталогу", en: "Manufacturer’s catalogue" };
-          const link = element("a", "text-link equipment-product-link", labels[locale] + " ↗");
-          link.href = url;
-          copy.append(link);
-        }
         card.append(copy);
         const src = safeUrl(item.image, true);
         if (src) {
@@ -366,6 +359,9 @@
           if (src === "assets/source-sael/photos/zetium-minerals.webp") {
             image.width = 774;
             image.height = 1089;
+          } else if (src === "assets/source-sael/photos/merck-millipore.webp") {
+            image.width = 1447;
+            image.height = 1087;
           }
           image.src = src;
           card.append(image);

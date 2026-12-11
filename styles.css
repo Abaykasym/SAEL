@@ -220,8 +220,7 @@ h2 { margin-bottom: 15px; font-size: clamp(34px, 4vw, 51px); line-height: 1.08; 
 .equip-purpose { color: #5E646A; font-size: 10px; }
 .equipment-copy .equip-index { display: block; margin-bottom: 10px; }
 .equipment-copy .equip-rule { margin-top: 14px; }
-.equipment-copy .equipment-product-link { display: flex; width: fit-content; margin-top: 12px; font-size: .875rem; }
-.equipment-photo { display: block; width: min(100%, 220px); height: auto; margin-top: 16px; object-fit: contain; }
+.equipment-photo { display: block; width: 100%; max-width: 30rem; height: auto; margin: 16px auto 0; object-fit: contain; }
 .equipment-grid .equipment-featured, .about-equipment-grid .equipment-featured {
   display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0,1fr) auto;
   align-items: center; gap: clamp(16px, 4vw, 52px); padding: clamp(18px, 3vw, 36px);

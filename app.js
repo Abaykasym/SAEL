@@ -148,7 +148,6 @@ const equipmentCatalog = [
     "type": "WD XRF",
     "model": "Zetium Minerals",
     "manufacturer": "Malvern Panalytical B.V.",
-    "url": "https://www.malvernpanalytical.com/en/products/product-range/zetium/the-minerals-edition-of-zetium",
     "description": {
       "ru": "Волнодисперсионный рентгенофлуоресцентный спектрометр для определения элементного состава руд и горных пород. Версия Minerals разработана для горно-геологической отрасли.",
       "kg": "Рудалар менен тоо тектеринин элементтик курамын аныктоочу, толкун узундугу боюнча дисперсиялык рентген-флуоресценттик спектрометр. Minerals версиясы тоо-кен жана геология тармагына арналган.",
@@ -174,7 +173,7 @@ const equipmentCatalog = [
     "type": "H₂O",
     "model": "Merck Millipore",
     "manufacturer": "",
-    "url": "https://www.sigmaaldrich.com/US/en/products/water-purification",
+    "image": "assets/source-sael/photos/merck-millipore.webp",
     "description": {
       "ru": "Система очистки воды обеспечивает лабораторию водой для приготовления растворов и реагентов.",
       "kg": "Суу тазалоо системасы лабораторияны эритмелерди жана реагенттерди даярдоо үчүн тазаланган суу менен камсыз кылат.",
