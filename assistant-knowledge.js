@@ -3,6 +3,7 @@
 /* Retrieval contains public, currently visible material and explicitly published assistant knowledge. */
 const LANGUAGES = ["ru", "kg", "en"];
 const { retrieveEnvironment } = require("./assistant-environment");
+const { retrieveClientQuestion } = require("./assistant-client-questions");
 const { retrieveService } = require("./assistant-services");
 const STOP = new Set(["как","для","что","это","или","мне","вас","ли","по","на","вы","мы","где","можно","посмотреть","нужно","the","and","what","how","for","can","you","are","with","where","find","do","does","is","of","to","in","my","me","бир","менен","кантип","кайдан","көрүүгө","болот"]);
 function plain(value) {
@@ -22,7 +23,8 @@ function flatten(value, locale) {
 // Inflected matrix and service names must match even in short words such as «воды».
 // Keep instrument models, chemical symbols and price codes intact.
 const wordFamilies = [
-  [/^руд(?:а|ы|у|е|ой|ах|ами)?$|^ores?$/u, "ore"],
+  [/^руд(?:а|ы|у|е|ой|ах|ами|анын|аны|ада|адагы|алар\p{L}*)?$|^ores?$/u, "ore"],
+  [/^керн(?:ы|а|у|е|ди|дин|ин|инде|деги|дер\p{L}*)?$|^cores?$/u, "core"],
   [/^экологи\p{L}*$/u, "environment"],
   [/^вод(?:а|ы|у|е|ой|ою|ах|ами)?$|^water$|^суу(?:ну|нун|да|га|лар\p{L}*)?$/u, "water"],
   [/^почв\p{L}*$|^soil[s]?$|^топурак\p{L}*$/u, "soil"],
@@ -190,6 +192,8 @@ function retrieve(content, question, locale = "ru", conversation) {
   const normalizedQuestion = source.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const exact = docs.find(doc => ["approved","faq"].includes(doc.kind) && doc.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() === normalizedQuestion);
   if (exact) return [{ ...exact, score: 100 }];
+  const clientAnswer = retrieveClientQuestion(content, source, locale, docs);
+  if (clientAnswer !== null) return clientAnswer;
   function byIds(ids) {
     return ids.flatMap((id, index) => {
       const doc = docs.find(item => item.id === id);

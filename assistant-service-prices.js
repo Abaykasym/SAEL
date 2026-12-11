@@ -41,20 +41,20 @@ const materialExamples = [
 
 const filler = new Set([
   "а и в на по из за при для у с к от ли или мне нас вы вас могу мы что сколько стоит стоят пожалуйста саэл sael",
-  "the a an what which for at in of on to do does how it this that your my our are is would you much and i we please can me tell want need accept",
-  "мындай ушул анын бир канча кандай турат жана боюнча үчүн да бул керек"
+  "the a an what which for at in of on to do does how it this that your my our are is would you much and i we please can me tell want need accept with by using",
+  "ал эми мындай ушундай ушул анын бир канча кандай турат жана боюнча үчүн да бул керек менен болот"
 ].join(" ").split(" "));
 const fillerPatterns = [
   /^(?:стоимост|цен[ауыие]?$|тариф|расцен|прайс|узна|хоч|хот|интерес|нуж|ваш|подскаж|тако|это|эту|како|каки|пример|обойд|мож|провод|провес|определ|пакет|материал|образец|образц|анализ[а-я]*$|испытан|услуг|исслед|метод|отправ|переда|принима|лаборатори)/u,
   /^(?:как|код(?:у|а|ом|ы)?|проб(?:а|у|ы|е|ам|ами|ах)?)$/u,
-  /^(?:codes?|samples?|tests?|testing|analysis|analyses|methods?|prices?|pricing|rates?|costs?|quotes?|fees?|packages?|services?|laboratory)$/u,
-  /^(?:үлгү|кызмат|баа|изилд|сыноо|талдоо|аныктоо)/u
+  /^(?:codes?|samples?|tests?|testing|analysis|analyses|methods?|prices?|pricing|rates?|costs?|quotes?|fees?|packages?|services?|laboratory|measur(?:e|ing|ement|ements)|determin(?:e|ing|ation))$/u,
+  /^(?:үлгү|кызмат|баа|изилд|сыноо|талдоо|аныктоо|ыкма|усул|канчадан$)/u
 ];
 
 const serviceWords = {
   preparation: /^(?:пробоподгот|подготов|prepar|prep$|sample$|даярд)/u,
   "precious-metals": /^(?:драгоцен|благородн|металл|precious|metal|баалуу|руд[аеуы]?$|ores?$)/u,
-  "multi-element": /^(?:многоэлем|геохим|multi$|multielem|element|geochem|көп$|элемент|руд[аеуы]?$|ores?$|пород|rocks?$)/u,
+  "multi-element": /^(?:многоэлем|геохим|multi$|multielem|element|geochem|көп$|элемент|руд(?:[аеуы]|аны|ада|анын)?$|кенди$|ores?$|пород|rocks?$)/u,
   metallurgy: /^(?:металлург|metallurg|руд[аеуы]?$|ores?$|кенди$)/u,
   environment: /^(?:экологи|окружающ|сред[аеуы]$|environment|ecolog|айлана|чөйрө)/u,
   inspection: /^(?:инспек|отбор|inspection|sampling|көзөмөл)/u
@@ -78,6 +78,8 @@ const vocabulary = [
 
 function words(text) {
   return String(text || "").normalize("NFKC").toLowerCase().replace(/ё/g, "е")
+    .replace(/\bdrill(?:ing)?[\s-]+cores?\b/gu, "core")
+    .replace(/бургулоо\s+(?=керн)/gu, "")
     .replace(/(icp|gc)[\s–-]+(ms|aes|oes|fid)\b/g, "$1$2")
     .replace(/(\d)[, ](?=\d{3}(?:\D|$))/g, "$1")
     .replace(/(\d+(?:[.,]\d+)?)\s*(?:kg|кг|килограмм\p{L}*)(?!\p{L})/gu, (_, weight) => Number(weight.replace(",", ".")) * 1000 + " g")
@@ -86,6 +88,9 @@ function words(text) {
 }
 
 function term(word) {
+  // A typo in a tariff identifier or a numeric measurement must never match
+  // another price through the short stems used for descriptive vocabulary.
+  if (/\d/u.test(word)) return word;
   const index = vocabulary.findIndex(pattern => pattern.test(word));
   if (index >= 0) return "#" + index;
   if (word === "г" || word === "grams" || word === "грамм") return "g";

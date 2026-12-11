@@ -444,7 +444,7 @@ function createAssistant(options) {
       const current = find(state, conversation.id); if (current.aiPending?.nonce !== nonce) return clone(current);
       delete current.aiPending;
       // A queued or claimed handoff always wins over an in-flight model response.
-      if (current.status === "ai") { current.needsHuman = !!result?.needsHuman; current.mode = ["ai", "knowledge", "unavailable"].includes(result?.mode) ? result.mode : "ai"; append(current, "assistant", text, {sources,mode:current.mode,needsHuman:current.needsHuman}); }
+      if (current.status === "ai") { current.needsHuman = !!result?.needsHuman; current.mode = ["ai", "knowledge", "unavailable"].includes(result?.mode) ? result.mode : "ai"; append(current, "assistant", text, {sources,locale:locale(result?.locale || current.locale),mode:current.mode,needsHuman:current.needsHuman}); }
       return clone(current);
     });
   }

@@ -5,7 +5,7 @@ const { servicePriceAnswers } = require("./assistant-service-prices");
 // These identify a visitor's subject. Every answer, method, price and source
 // is resolved separately from the current published records in their language.
 const serviceNames = [
-  ["preparation", /пробоподготов\p{L}*|подготовк\p{L}*\s+(?:геологических\s+)?(?:проб|образц)\p{L}*|sample preparation|үлгүлөрдү даярдоо\p{L}*/iu],
+  ["preparation", /пробоподготов\p{L}*|подготовк\p{L}*\s+(?:геологических\s+)?(?:проб|образц)\p{L}*|sample preparation|үлгү(?:нү|лөрдү)?\s+даярд\p{L}*/iu],
   ["precious-metals", /драг(?:оценн\p{L}*\s+)?металл\p{L}*|благородн\p{L}*\s+металл\p{L}*|precious metals?|баалуу металл\p{L}*/iu],
   ["multi-element", /много[\s-]?элемент\p{L}*|мультиэлемент\p{L}*|multi[\s-]?element\p{L}*|көп[\s-]?элемент\p{L}*/iu],
   ["metallurgy", /металлург\p{L}*|metallurg\p{L}*/iu],
@@ -19,12 +19,16 @@ const materials = [
 const techniqueTopics = [
   ["metallurgy", /(?:цианидн|кислотн)\p{L}*\s+раствор\p{L}*|(?:cyanide|acid) solution|активированн\p{L}*\s+угл\p{L}*|activated carbon|(?:слитк|слиток)/iu],
   ["preparation", /подготовк\p{L}*\s+(?:керн|руд|пород)\p{L}*/iu],
+  ["preparation", /\b(?:prepar(?:e|ing|ation)(?:\s+of)?\s+(?:a\s+|the\s+)?(?:drill\s+)?core|(?:drill\s+)?core(?:\s+samples?)?\s+(?:preparation|(?:is\s+|are\s+)?prepared))\b|керн\p{L}*(?:\s+\p{L}+){0,4}\s+даярд\p{L}*/iu],
   ["metallurgy", /флотац\p{L}*|flotat\p{L}*|бутылочн\p{L}*|bottle[\s-]*roll|колонн\p{L}*\s+выщелач\p{L}*|column leach\p{L}*|гравитационн\p{L}*\s+обогащ\p{L}*/iu],
   ["preparation", /дроблени\p{L}*|истирани\p{L}*|pulveri[sz]\p{L}*|crushing/iu],
   ["precious-metals", /пробирн\p{L}*\s+анализ\p{L}*|fire assay/iu]
 ];
 function words(value) {
-  return value.toLowerCase().normalize("NFKC").replace(/ё/g, "е").match(/[\p{L}\p{N}]+/gu) || [];
+  return value.toLowerCase().normalize("NFKC").replace(/ё/g, "е").replace(/\b(what|when|how|where|it|that)['’]s\b/g, "$1 is").match(/[\p{L}\p{N}]+/gu) || [];
+}
+function tariffCodes(value) {
+  return [...value.toLowerCase().matchAll(/(?:^|[^\p{L}\d])([a-z]{1,5}(?:[-–][a-z]{1,5})?\d+[a-z]?)(?![\p{L}\d])/gu)].map(match => match[1]);
 }
 function namedService(question, docs) {
   const lower = question.toLowerCase().replace(/ё/g, "е");
@@ -34,9 +38,9 @@ function namedService(question, docs) {
   }
   if (byName.length === 1) return byName[0];
   if (byName.length > 1) return null;
-  const codes = [...lower.matchAll(/(?:^|[^\p{L}\d])([a-z]{1,5}(?:[-–][a-z]{1,5})?\d+[a-z]?)(?![\p{L}\d])/gu)].map(match => match[1]);
+  const codes = tariffCodes(lower);
   if (codes.length) {
-    const categories = new Set(docs.filter(doc => doc.price && codes.includes(doc.price.code.split("·")[0].trim().toLowerCase())).map(doc => doc.price.category));
+    const categories = new Set(docs.filter(doc => doc.price && tariffCodes(doc.price.code).some(code => codes.includes(code))).map(doc => doc.price.category));
     if (categories.size === 1) {
       const [category] = categories;
       const matching = docs.filter(doc => doc.serviceId && doc.category === category);
@@ -59,10 +63,10 @@ const methodology = /метод|методик|способ|процесс|эт�
 const asksAmount = /объем|масса|массу|сколько.{0,16}(?:грамм|килограмм|литр)|how much (?:sample|material|water|soil)|volume|quantity|көлөм|масса/iu;
 function facet(question) {
   if (price.test(question)) return "price";
-  if (deadline.test(question)) return "deadline";
+  if (deadline.test(question) || /\btime[ -]?frames?\b|жыйынты[кг]\p{L}*.{0,30}качан|качан.{0,30}(?:алсам|алабыз|алса|алынат|бүтөт)/iu.test(question)) return "deadline";
   // «Пробоподготовка» names a service, not a request about accepted specimens.
   if (specimens.test(question.replace(/пробоподготов\p{L}*/giu, "")) && !asksAmount.test(question)) return "samples";
-  if (methodology.test(question)) return "methods";
+  if (methodology.test(question) || /кандай\s+(?:өтөт|аткарылат|аныкталат|даярдалат|талданат)/iu.test(question)) return "methods";
   return null;
 }
 const followupWords = /^(?:а|и|по|у|за|в|до|из|на|от|вы|это|эт\p{L}*|тот|так\p{L}*|же|сам\p{L}*|потом|можно|ли|примерно|мне|его|ее|он[аои]?|они|мог\p{L}*|мо[ей]|там|для|тогда|ваш\p{L}*|необходим\p{L}*|нуж\p{L}*|сколько|стои\p{L}*|цена|цены|каки\p{L}*|како\p{L}*|кака\p{L}*|каку\p{L}*|когда|как|срок\p{L}*|заним\p{L}*|займ\p{L}*|времен\p{L}*|дн\p{L}*|д[её]нь|долго|быстро|рабоч\p{L}*|готов\p{L}*|буд\p{L}*|стоимост\p{L}*|обойд\p{L}*|получ\p{L}*|перед\p{L}*|результат\p{L}*|ответ\p{L}*|испытани\p{L}*|услуг\p{L}*|выполн\p{L}*|провод\p{L}*|проход\p{L}*|анализ\p{L}*|расцен\p{L}*|исследов\p{L}*|метод\p{L}*|проб(?:а|ы|у|е|ам|ами|ах)?|образ(?:ец|ц\p{L}*)|материал\p{L}*|принима\p{L}*|применя\p{L}*|требу\p{L}*|расскажите|скажите|подскажите|пожалуйста|and|also|so|what|which|the|is|are|a|an|my|can|could|about|for|in|it|that|this|these|those|its|how|much|long|soon|does|do|would|will|you|your|use|used|price|costs?|costing|pricing|turnaround|time|days?|take|when|receive|results?|ready|get|samples?|materials?|methods?|accepted?|accept|work|analysis|analy[sz]ed|perform\p{L}*|test\p{L}*|please|ал|анда|жана|кандай|кайсы|канча|кантип|баа\p{L}*|мөөнөт\p{L}*|качан|турат|үлгү\p{L}*|ыкма\p{L}*|усул\p{L}*|жыйынтык\p{L}*|талд\p{L}*|кабыл|ал\p{L}*|убакыт\p{L}*|жүргүз\p{L}*|сыноо\p{L}*|созул\p{L}*|үчүн|керек)$/u;
@@ -70,7 +74,7 @@ function isFollowup(question) {
   const terms = words(question);
   return !!facet(question) && terms.length <= 18 && terms.every(word => followupWords.test(word) || followupExtras.test(word));
 }
-const followupExtras = /^(?:через|отчет\p{L}*|протокол\p{L}*|carry|carried|out|done|been|to|reports?|шарт|талап|кылынат|жасалат|бул|кандайча)$/u;
+const followupExtras = /^(?:через|отчет\p{L}*|протокол\p{L}*|i|we|at|carry|carried|out|done|been|to|reports?|timeframes?|шарт|талап|кылынат|жасалат|өтөт|бул|мындай|ушундай|буга|ага|анын|мунун|эми|болот|кетет|даяр|даярдалат|бүтөт|күндө|жыйынтыг\p{L}*|кандайча)$/u;
 function priorTopic(question, docs, conversation) {
   const turns = (conversation?.messages || []).filter(turn => (turn.actor || turn.role) === "user").map(turn => turn.text);
   if (turns.at(-1) === question) turns.pop();
@@ -100,10 +104,11 @@ const emphasis = [
 const genericTechnical = /^(?:исслед\p{L}*|тест\p{L}*|провод\p{L}*|как|как[а-я]*|дела\p{L}*|примен\p{L}*|проход\p{L}*|выпол\p{L}*|опреде\p{L}*|использ\p{L}*|метод\p{L}*|услуг\p{L}*|подготов\p{L}*|отбор\p{L}*|направлен\p{L}*|предлага\p{L}*|интерес\p{L}*|хочу|сдать|заказать|инспек\p{L}*|испытан\p{L}*|анализ\p{L}*|саел|саэл|sael|кабыл|дела\p{L}*|металлург\p{L}*|пробоподготов\p{L}*|analysis|interested|perform\p{L}*|conduct\p{L}*|testing|using|саелде|жасал\p{L}*)$/u;
 function supportedQuestion(question, doc, tokens) {
   // For instance, "water" alone is not evidence for "PFAS in water".
-  const details = words(question).filter(word => !followupWords.test(word) && !followupExtras.test(word) && !genericTechnical.test(word));
+  const details = words(question).filter(word => !followupWords.test(word) && !followupExtras.test(word) && !genericTechnical.test(word) && !methodGrammar.test(word));
   const known = new Set(doc.tokens);
   return details.every(word => tokens(word).every(token => known.has(token)));
 }
+const methodGrammar = /^(?:prepar(?:e|ed|ing)|measur(?:e|ed)|determin(?:e|ed)|before|during|анализг[ае]|аныкта\p{L}*|даярд\p{L}*)$/u;
 
 function retrieveService({content, question, locale, docs, conversation, tokens}) {
   const intent = facet(question);
@@ -112,6 +117,9 @@ function retrieveService({content, question, locale, docs, conversation, tokens}
   const prior = !explicitService && isFollowup(question) ? priorTopic(question, docs, conversation) : null;
   const serviceId = explicitService || prior?.serviceId;
   if (!serviceId) {
+    // With an unrecognised code, generic words like "package" or "drill core"
+    // are insufficient evidence for quoting another package or service.
+    if (intent === "price" && tariffCodes(question).length) return [];
     if (intent === "deadline" && isFollowup(question)) {
       const general = turnaroundFaq(docs);
       return general ? direct(general, general.text, true) : [];

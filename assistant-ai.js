@@ -3,6 +3,7 @@ const fs=require("node:fs/promises"),path=require("node:path"),crypto=require("n
 function plain(value){return String(value??"").replace(/<[^>]*>/g," ").replace(/&(?:nbsp|amp|lt|gt|quot);/g,m=>({"&nbsp;":" ","&amp;":"&","&lt;":"<","&gt;":">","&quot;":'"'}[m])).replace(/\s+/g," ").trim();}
 function localized(value,locale){return plain(typeof value==="string"?value:value?.[locale]||"");}
 const {buildKnowledge,retrieve}=require("./assistant-knowledge");
+const {prepareMessage}=require("./assistant-language");
 const messages={
  ru:{unknown:"В опубликованных материалах SAEL нет достаточных сведений для точного ответа. Предлагаю передать вопрос специалисту лаборатории.",human:"Могу передать ваш вопрос сотруднику SAEL. Нажмите «Связаться со специалистом», чтобы выбрать удобный способ связи.",knowledge:"Вот сведения из материалов SAEL:",source:"Подробности — по ссылкам ниже.",unavailable:"Сейчас ИИ временно недоступен. Могу показать материалы сайта или предложить связь со специалистом."},
  kg:{unknown:"Так жооп берүү үчүн SAELдин жарыяланган материалдарында маалымат жетишсиз. Суроону лабораториянын адисине берүүнү сунуштайм.",human:"Сурооңузду SAEL кызматкерине өткөрө алам. Байланыш жолун тандоо үчүн «Адис менен байланышуу» баскычын басыңыз.",knowledge:"SAEL материалдарындагы маалымат:",source:"Толук маалымат төмөнкү шилтемелерде.",unavailable:"ИИ азыр убактылуу жеткиликсиз. Сайттын материалдарын көрсөтүп же адис менен байланышууну сунуштай алам."},
@@ -60,11 +61,11 @@ function createAnswerer({root,fetch:request=globalThis.fetch,now=()=>new Date()}
    }finally{await lock.close();await fs.unlink(lockPath).catch(()=>{});}
   });queue=operation.catch(()=>{});return operation;
  }
- return async function answer({text,locale="ru",conversation,content}){
-  locale=messages[locale]?locale:"ru";const msg=messages[locale];
+ async function answerInLanguage({text,conversation,content}, prepared){
+  const {locale,question}=prepared, msg=messages[locale];
   if(/^(?:здравствуйте|добрый (?:день|вечер)|привет|салам|саламатсызбы|hello|hi|good (?:morning|afternoon))[!.,\s]*$/i.test(text.trim()))return{text:localized(content.assistant?.welcome,locale)||msg.human,sources:[],needsHuman:false,reason:"greeting",mode:"knowledge"};
-  if(asksForHuman(text))return{text:msg.human,sources:[],needsHuman:true,reason:"user_requested",mode:"knowledge"};
-  const docs=retrieve(content,text,locale,conversation);
+  if(asksForHuman(question))return{text:msg.human,sources:[],needsHuman:true,reason:"user_requested",mode:"knowledge"};
+  const docs=retrieve(content,question,locale,prepared.conversation);
   // A directly matched, published service answer already contains the answer in the
   // visitor's language, including any required clarification or specialist referral.
   if(docs[0]?.kind==="answer")return fallback(docs,locale,"published_answer");
@@ -105,6 +106,12 @@ function createAnswerer({root,fetch:request=globalThis.fetch,now=()=>new Date()}
    const needsHuman=result.needsHuman||/(?:срочн|срок|urgent|turnaround|мөөнөт)/i.test(text);
    return{text:plain(result.answer).slice(0,3500),sources:sourceViews(used),needsHuman,reason:needsHuman?"specialist_review":"none",mode:"ai"};
   }catch{return fallback(docs,locale,"provider_unavailable");}finally{clearTimeout(timer);}
+ }
+ return async function answer(input){
+  const fallbackLocale=Object.hasOwn(messages,input.locale)?input.locale:"ru";
+  const prepared=prepareMessage(input.text,input.conversation,fallbackLocale);
+  const result=await answerInLanguage(input,prepared);
+  return {...result,locale:prepared.locale};
  };
 }
 module.exports={createAnswerer,buildKnowledge,retrieve,plain};

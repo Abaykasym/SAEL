@@ -67,7 +67,7 @@
   function localized(value, fallback) { return typeof value === "string" ? value : value && (value[lang()] || value.ru || value.en) || fallback || ""; }
   function node(tag, className, text) { const result = document.createElement(tag); if (className) result.className = className; if (text !== undefined) result.textContent = text; return result; }
   function button(className, action) { const result = node("button", className); result.type = "button"; result.addEventListener("click", action); return result; }
-  function safeSource(value) { try { const url = new URL(window.saelRoutes?.localLink(String(value || ""), lang(), location.pathname) || String(value || ""), document.baseURI); return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : ""; } catch { return ""; } }
+  function safeSource(value, sourceLocale) { try { const url = new URL(window.saelRoutes?.localLink(String(value || ""), sourceLocale, location.pathname) || String(value || ""), document.baseURI); return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password ? url.href : ""; } catch { return ""; } }
   function readPreviousSession() {
     try {
       const value = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null");
@@ -232,7 +232,8 @@
       const header = node("div", "sael-assistant-message-meta"); header.append(node("b", "", caption));
       const date = new Date(message.createdAt);
       if (!Number.isNaN(date.getTime())) { const stamp = node("time"); stamp.dateTime = date.toISOString(); try { stamp.textContent = new Intl.DateTimeFormat(lang() === "kg" ? "ky-KG" : lang(), { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bishkek" }).format(date); } catch { stamp.textContent = ""; } header.append(stamp); }
-      const body = node("div", "sael-assistant-message-text", String(message.text || "")); row.append(header, body);
+      const sourceLocale = ["kg", "en", "ru"].includes(message.locale) ? message.locale : lang();
+      const body = node("div", "sael-assistant-message-text", String(message.text || "")); body.lang = sourceLocale === "kg" ? "ky" : sourceLocale; row.append(header, body);
       if (actor === "staff" && message.proposal && typeof message.proposal.reference === "string" &&
           /^SAEL-(?:[A-F0-9]{24}|\d{8}-\d{5})$/.test(message.proposal.reference) && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(message.proposal.version)) {
         const link = node("a", "sael-assistant-proposal", t("proposalDownload") + " · " + message.proposal.reference + " (PDF)");
@@ -242,7 +243,7 @@
       }
       if (Array.isArray(message.sources) && message.sources.length) {
         const sources = node("div", "sael-assistant-sources"); sources.append(node("span", "", t("sources")));
-        for (const source of message.sources) { const href = safeSource(source.url); if (!href) continue; const link = node("a", "", localized(source.title, href)); link.href = href; link.target = "_blank"; link.rel = "noopener noreferrer"; sources.append(link); }
+        for (const source of message.sources) { const href = safeSource(source.url, sourceLocale); if (!href) continue; const link = node("a", "", localized(source.title, href)); link.href = href; link.hreflang = sourceLocale === "kg" ? "ky" : sourceLocale; link.target = "_blank"; link.rel = "noopener noreferrer"; sources.append(link); }
         if (sources.childNodes.length > 1) row.append(sources);
       }
       refs.log.append(row);
