@@ -77,3 +77,21 @@ test("water answers respect edited FAQs, methods and publication of the environm
  content.pages.find(page => page.kind === "service" && page.serviceId === "environment").status = "draft";
  assert(!docs().some(doc => doc.url.includes("service=environment")), "cannot cite the unpublished page");
 });
+
+test("Russian dissolved-metals method questions use specific, visible water evidence", () => {
+ const {retrieveEnvironment} = require("../assistant-environment");
+ const content = clone(seed);
+ const question = "Как вы анализируете воду, если надо определить растворённые металлы?";
+ const answer = () => retrieve(content, question, "ru")[0];
+ assert.equal(answer().id, "service-environment");
+ assert.match(answer().text, /фильтруют.+ICP-AES/u);
+ const published = "Отдел проб утверждает индивидуальную схему для каждой партии.";
+ content.serviceContent.environment.ru.faq.push(["Как определяют растворенные металлы в воде?", published]);
+ assert.equal(answer().text, published);
+ const docs = buildKnowledge(content, "ru");
+ for (const other of ["Сколько стоят растворённые металлы в воде?", "Как определяют растворённые металлы и PFAS в воде?"]) {
+   assert.equal(retrieveEnvironment(content, other, "ru", docs), null);
+ }
+ hide(content, "service-environment", "detail-faq");
+ assert.equal(answer(), undefined);
+});

@@ -22,9 +22,9 @@ function evidence(doc, limit) {
 function claimsAction(text){return /(?:(?:я|мы)\s.{0,35}(?:отправил|оформил|передал|подключил|зарегистрировал|связал)|(?:заявка|запрос|обращение).{0,25}(?:отправлен|принят|зарегистрирован)|(?:сотрудник|специалист|оператор).{0,25}(?:подключ[её]н|уже\s+с\s+вами|свяжется)|\b(?:I|we)(?:['’]ve|\s+have|\s+has)?\s+(?:sent|submitted|forwarded|connected|registered|contacted)|your\s+(?:request|message).{0,25}(?:has\s+been\s+)?(?:sent|submitted|accepted)|(?:specialist|employee|operator).{0,25}(?:has\s+joined|is\s+connected)|жөнөттүм|жөнөтүлдү|байланыштырдым|өтүнүч.{0,15}кабыл\s+алынды)/iu.test(text);}
 function asksForHuman(question){
  const normalized=plain(question).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu," ").trim();
- const role=/(?:сотрудник|оператор|человек|менеджер|специалист|\bhuman\b|\bemployee\b|\boperator\b|\bspecialist\b|кызматкер|адис)/iu;
+ const role=/(?:сотрудник|оператор|человек|менеджер|специалист|консультант|\bhuman\b|\bemployee\b|\boperator\b|\bspecialist\b|кызматкер|адис)/iu;
  if(!role.test(normalized))return false;
- return /^(?:живой )?(?:оператор|специалист|сотрудник|менеджер|человек|human|operator|specialist|employee|адис|кызматкер)$/.test(normalized)
+ return /^(?:живой )?(?:оператор|специалист|сотрудник|менеджер|консультант|человек|human|operator|specialist|employee|адис|кызматкер)$/.test(normalized)
   || /(?:свяж|связат|поговор|позов|переда[йт]|соедин|переключ|приглас|обратиться к|написать |задать вопрос |нужен (?:живой )?|хочу (?:живого )?(?:сотрудника|человека|специалиста|оператора)|\b(?:talk|speak|connect|contact|reach)\b|\b(?:need|want) (?:a |an )?(?:human|specialist|employee|operator)|байланыш|сүйлөш|кошуп бер|адис керек)/iu.test(normalized);
 }
 function fallback(docs,locale,reason="missing_information"){

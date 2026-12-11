@@ -17,7 +17,10 @@ test("missing API key answers from actual approved knowledge and unknown questio
 });
 test("explicit staff request and greeting never spend AI requests",async t=>{
  await fixture(t);const answer=createAnswerer({root:__dirname,fetch:()=>assert.fail("Should not call provider")});
- const requested=await answer({text:"Хочу поговорить с сотрудником",locale:"ru",content:seed});assert(requested.needsHuman);assert.equal(requested.reason,"user_requested");
+ for (const text of ["Хочу поговорить с сотрудником", "Можно поговорить с консультантом?"]) {
+  const requested=await answer({text,locale:"ru",content:seed});
+  assert(requested.needsHuman);assert.equal(requested.reason,"user_requested");
+ }
  const greeting=await answer({text:"Здравствуйте!",locale:"ru",content:seed});assert.equal(greeting.needsHuman,false);assert.equal(greeting.reason,"greeting");
 });
 test("Responses call uses private key, grounded source IDs and excludes staff/contact details",async t=>{

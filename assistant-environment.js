@@ -44,14 +44,32 @@ function overviewTopic(value) {
   return topic;
 }
 
+const dissolvedMetalsRu = /раствор[её]нн(?:ые|ых|ыми)\s+металл(?:ы|ов|ами)(?!\p{L})/iu;
+
+function isDissolvedMetalsMethod(question) {
+  if (!dissolvedMetalsRu.test(question)) return false;
+  // Removing only this analyte and ordinary question wording lets the existing
+  // water classifier keep separate prices, deadlines and any other substances.
+  const remaining = question.replace(dissolvedMetalsRu, " ").replace(/(?<!\p{L})(?:если|надо|нужно|хотим|хочу|чтобы)(?!\p{L})/giu, " ");
+  return overviewTopic(remaining) === "water";
+}
+
 function retrieveEnvironment(content, question, locale, docs) {
   const q = question.toLowerCase().replace(/ё/g, "е");
   const asksIfSafeToDrink = /(?:можно\s+ли.{0,25}пить|пригодн\p{L}*.{0,30}пить|безопасн\p{L}*.{0,30}пить|safe.{0,15}(?:drink|consum)|potab(?:le|ility)|can\s+(?:i|we|you)\s+drink|ичсе.{0,15}болобу|ичүүгө.{0,15}(?:жарактуу|коопсуз))/u.test(q);
   if (asksIfSafeToDrink) return [];
-  const topic = overviewTopic(question);
+  const dissolvedMethod = locale === "ru" && isDissolvedMetalsMethod(question);
+  const topic = dissolvedMethod ? "water" : overviewTopic(question);
   if (!topic) return null;
   const service = docs.find(doc => doc.id === "service-environment");
   if (!service) return [];
+  if (dissolvedMethod) {
+    const faq = service.passages.find(item => item.kind === "faq" && isDissolvedMetalsMethod(item.title));
+    const water = service.passages.find(item => item.kind === "faq" && overviewTopic(item.title) === "water" && dissolvedMetalsRu.test(item.text));
+    const method = service.passages.find(item => item.kind === "method" && overviewTopic(item.title) === "water" && dissolvedMetalsRu.test(item.text));
+    const current = faq || water || method;
+    return current ? [{ ...service, kind: "answer", text: current.text, score: 10 }] : [];
+  }
   const passage = service.passages?.find(item => item.kind === "faq" && overviewTopic(item.title) === topic);
   if (!passage) return null;
   return [{ ...service, kind: "answer", text: passage.text, score: 10 }];

@@ -1,13 +1,14 @@
 "use strict";
 
-const international = /(?:из\s+другой\s+страны|из-за\s+границы|международн|another\s+country|other\s+countries|international(?:ly)?|abroad|башка\s+өлкө|чет\s+өлкө|эл\s+аралык)/iu;
+const international = /(?:из\s+другой\s+страны|из[ -]за\s+(?:границы|рубежа)|международн|another\s+country|other\s+countries|international(?:ly)?|abroad|башка\s+өлкө|чет\s+өлкө|эл\s+аралык)/iu;
 const shipping = /(?:отправ|достав|пересыл|ship|send|deliver|жөнөт|жеткир)/iu;
 const urgent = /(?:срочн|ускоренн|urgent|expedit|rush|шашылыш|тездет)/iu;
 const water = /(?:вод[аеыуой]|\bwater\b|суу)/iu;
 const container = /(?:тар[аыуе]|бутыл|емкост|bottles?|containers?|идиш|бөтөлкө)/iu;
-const quote = /(?:коммерческ\p{L}*\s+предлож|запрос\p{L}*\s+кп|\bquote\b|quotation|commercial\s+proposal|коммерциялык\s+сунуш)/iu;
+const quote = /(?:коммерческ\p{L}*\s+предлож|(?<![\p{L}\p{N}])кп(?![\p{L}\p{N}])|\bquote\b|quotation|commercial\s+proposal|коммерциялык\s+сунуш)/iu;
 const attach = /(?:прикреп|прилож|вложен|загруз|техзадани|техническ\p{L}*\s+задани|attach|upload|technical\s+specification|тирке|жүктө|техникалык\s+тапшырма)/iu;
-const request = /(?:запрос|получ|оформи|отправ|request|obtain|submit|get|сура|алсам|өтүн)/iu;
+const request = /(?:запрос|получ|оформ|отправ|заказ|request|obtain|submit|get|сура|алсам|өтүн)/iu;
+const hours = /(?:(?:режим|график|часы)\s+(?:вашей\s+)?работы|график\s+приема|(?:со|до)\s+скольки.{0,30}работаете|когда\s+(?:вы\s+)?(?:открыты|работаете)|opening hours|office hours|иш\s+убак)/iu;
 const openForm = {
   ru: "Откройте форму «%s».",
   kg: "«%s» формасын ачыңыз.",
@@ -41,10 +42,10 @@ function retrieveClientQuestion(content, question, locale, docs) {
     return response(faq, faq?.text, true);
   }
   // Opening hours refer to the published contact information, not a test duration.
-  if (/(?:opening hours|office hours|иш\s+убак)/iu.test(text) && !/(?:address|phone|email|дарек|телефон)/iu.test(text)) {
+  if (hours.test(text) && !/(?:адрес|почт|address|phone|email|дарек|телефон)/iu.test(text)) {
     const contact = docs.find(doc => doc.id === "contacts");
-    const hours = content.settings?.hours?.[locale];
-    return response(contact, typeof hours === "string" && contact?.text.includes(hours) && hours);
+    const publishedHours = content.settings?.hours?.[locale];
+    return response(contact, typeof publishedHours === "string" && contact?.text.includes(publishedHours) && publishedHours);
   }
   // Kyrgyz «жыйынтыкты» and «жыйынтыгын» are forms of the same noun.
   // A question about when results will be ready belongs to the turnaround handler.

@@ -8,6 +8,29 @@ const englishVocabulary = (
   "laboratory analysis testing water payment price pricing hours address inspection " +
   "flotation methods international internationally country schedule deadline receive"
 ).split(" ");
+const russianVocabulary = (
+  "проба пробы пробу образец образцы образцов образцами пробоподготовка пробоподготовки пробоподготовке пробоподготовку " +
+  "анализ анализа анализу анализы анализов анализом анализировать исследование исследования испытания испытаний " +
+  "золото золота флотация флотации флотационный флотационные флотационных флотационного флотационная флотационное " +
+  "инспекция инспекцию металлургия металлургии многоэлементный многоэлементного вода воды воду воде " +
+  "стоимость сколько стоит сроки срокам сроках срочно срочный срочного срочные " +
+  "результат результаты результата результатов результатам результатами отчёт отчет " +
+  "получить запросить прикрепить отправить отправка доставка бутылка бутылку упаковка упаковку " +
+  "график работы работаете специалист специалиста специалисту специалистом специалистами " +
+  "коммерческое предложение техзадание техническое задание"
+).split(" ");
+// Apply omissions only to familiar misspellings of whole, inflected words.
+// General edit-distance matching would silently change «соки» into «сроки».
+const russianTypos = new Map();
+for (const [correct, misspelled] of [
+  ["пробоподготов", "пробоподгтов"], ["результат", "резултат"], ["анализ", "анлиз"],
+  ["флотационн", "флотацион"], ["сколько", "склько"], ["специалист", "специлист"],
+  ["стоимость", "стоимсть"], ["прикрепить", "прикрпить"]
+]) {
+  for (const word of russianVocabulary) {
+    if (word.includes(correct)) russianTypos.set(word.replace(correct, misspelled), word);
+  }
+}
 const kyrgyzVocabulary = (
   "үлгү үлгүнү үлгүнүн үлгүсүн үлгүсүнүн үлгүлөр үлгүлөрдү үлгүлөрдүн үлгүлөрү " +
   "өлкө өлкөдөн өлкөлөрдөн жөнөтсөм жөнөтсөк жөнөтө жөнөтүү жөнөтсө жөнөтүлөт " +
@@ -31,7 +54,14 @@ function swappedLetters(a, b) {
   if (a.length !== b.length) return false;
   let index = 0;
   while (index < a.length && a[index] === b[index]) index++;
-  return a[index] === b[index + 1] && a[index + 1] === b[index] && a.slice(index + 2) === b.slice(index + 2);
+  return index + 1 < a.length && a[index] === b[index + 1] && a[index + 1] === b[index] && a.slice(index + 2) === b.slice(index + 2);
+}
+
+function repeatedLetter(typed, expected) {
+  if (typed.length !== expected.length + 1) return false;
+  let index = 0;
+  while (index < expected.length && typed[index] === expected[index]) index++;
+  return index > 0 && typed[index] === typed[index - 1] && typed.slice(index + 1) === expected.slice(index);
 }
 
 const commonWords = {
@@ -44,12 +74,18 @@ function detectLanguage(value) {
   if (commonWords.kg.test(value)) return "kg";
   if (commonWords.ru.test(value)) return "ru";
   if (commonWords.en.test(value)) return "en";
-  if (value.toLowerCase().split(/[^\p{L}]+/u).some(word => englishVocabulary.includes(word))) return "en";
+  const words = value.toLowerCase().split(/[^\p{L}]+/u);
+  if (words.some(word => /^(?:стоит|результаты|получить|срочно|работаете|специалистом|стоимость)$/u.test(word))) return "ru";
+  if (words.some(word => englishVocabulary.includes(word))) return "en";
   return null;
 }
 
 function repairText(value) {
-  return String(value || "").normalize("NFC").replace(/[\p{L}\p{N}]+(?:[-/][\p{L}\p{N}]+)*/gu, token => {
+  const source = String(value || "").normalize("NFC");
+  // The shortened material name is ambiguous alone and may be an initialism.
+  const waterQuestion = source.replace(/((?:провер|анализир|исслед|тестир)\p{L}*\s+)(вду)(?![\p{L}\p{N}/-])/giu,
+    (original, verb, noun) => noun === noun.toUpperCase() ? original : verb + "воду");
+  return waterQuestion.replace(/[\p{L}\p{N}]+(?:[-/][\p{L}\p{N}]+)*/gu, token => {
     if (token.length < 4 || /[\d/-]/u.test(token) || token === token.toUpperCase()) return token;
     const word = token.toLowerCase();
     let vocabulary;
@@ -59,17 +95,14 @@ function repairText(value) {
     } else if (/^[а-яёөүң]+$/u.test(word)) {
       const keyboard = kyrgyzKeyboard.get(foldedKyrgyz(word));
       if (keyboard) return keyboard;
-      // A Russian word can be one letter away from an unrelated Kyrgyz word.
-      // Only repair other Kyrgyz typos when the word contains a Kyrgyz letter.
-      if (!/[өүң]/u.test(word)) return token;
-      vocabulary = kyrgyzVocabulary;
+      if (russianTypos.has(word)) return russianTypos.get(word);
+      vocabulary = /[өүң]/u.test(word) ? kyrgyzVocabulary : russianVocabulary;
     } else return token;
     if (vocabulary.includes(word)) return token;
     // Limit automatic changes to transpositions and repeated keystrokes.
     // Words such as “later”, “ample” and “county” also occur in real requests.
-    const deduplicated = word.replace(/(.)\1+/gu, "$1");
     const candidates = vocabulary.filter(candidate => candidate.length >= 5 &&
-      (swappedLetters(word, candidate) || (word.length === candidate.length + 1 && deduplicated === candidate)));
+      (swappedLetters(word, candidate) || repeatedLetter(word, candidate)));
     return candidates.length === 1 ? candidates[0] : token;
   });
 }

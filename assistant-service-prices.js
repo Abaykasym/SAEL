@@ -79,6 +79,7 @@ const vocabulary = [
 function words(text) {
   return String(text || "").normalize("NFKC").toLowerCase().replace(/ё/g, "е")
     .replace(/\bdrill(?:ing)?[\s-]+cores?\b/gu, "core")
+    .replace(/буров(?:ой|ого|ые|ых)\s+(?=керн)/gu, "")
     .replace(/бургулоо\s+(?=керн)/gu, "")
     .replace(/(icp|gc)[\s–-]+(ms|aes|oes|fid)\b/g, "$1$2")
     .replace(/(\d)[, ](?=\d{3}(?:\D|$))/g, "$1")

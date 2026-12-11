@@ -19,6 +19,7 @@ const materials = [
 const techniqueTopics = [
   ["metallurgy", /(?:цианидн|кислотн)\p{L}*\s+раствор\p{L}*|(?:cyanide|acid) solution|активированн\p{L}*\s+угл\p{L}*|activated carbon|(?:слитк|слиток)/iu],
   ["preparation", /подготовк\p{L}*\s+(?:керн|руд|пород)\p{L}*/iu],
+  ["preparation", /(?:готов(?:ите|ят)|подготавлива\p{L}*|подготовить)\s+(?:буров\p{L}*\s+)?(?:керн|руд[уы]|пород[уы])(?!\p{L})/iu],
   ["preparation", /\b(?:prepar(?:e|ing|ation)(?:\s+of)?\s+(?:a\s+|the\s+)?(?:drill\s+)?core|(?:drill\s+)?core(?:\s+samples?)?\s+(?:preparation|(?:is\s+|are\s+)?prepared))\b|керн\p{L}*(?:\s+\p{L}+){0,4}\s+даярд\p{L}*/iu],
   ["metallurgy", /флотац\p{L}*|flotat\p{L}*|бутылочн\p{L}*|bottle[\s-]*roll|колонн\p{L}*\s+выщелач\p{L}*|column leach\p{L}*|гравитационн\p{L}*\s+обогащ\p{L}*/iu],
   ["preparation", /дроблени\p{L}*|истирани\p{L}*|pulveri[sz]\p{L}*|crushing/iu],
@@ -59,7 +60,7 @@ function namedService(question, docs) {
 const price = /прайс|стоимост|расцен|цен[аыуе]|стои[тм]|стоят|почем|\bprices?\b|\bcosts?\b|pricing|how much(?!\s+(?:sample|material|water|soil))|баасы|баа(?:сы|лар)?(?:н|га)?(?:ы|да)?\b|канча\s+турат/iu;
 const deadline = /срок|срочн|сколько\s+(?:рабочих\s+)?(?:дн|день|час|времени)|как\s+(?:долго|быстро)|когда.{0,45}(?:готов|результат|получ|заверш)|через\s+(?:сколько|недел|день)|how (?:long|soon|quickly)|turnaround|deadline|urgent|when.{0,40}(?:ready|results?|receive)|мөөнөт|убакыт|качан.{0,40}(?:даяр|жыйынтык|алам)|канча\s+күн/iu;
 const specimens = /(?:каки[ехм]|какую|какой|какого|какая|тип|вид|каков).{0,40}(?:проб[а-я]*|образ[а-я]*|материал|сырь[ея])|(?:принима|при[её]м|передать|подойдут|подходит).{0,40}(?:проб|образ|материал)|(?:проб[а-я]*|образ[а-я]*|материал).{0,35}(?:принима|при[её]м|передать|подойдут|можно\s+(?:сдать|прислать))|\b(?:what|which|accept).{0,35}\b(?:materials?|samples?|specimens?|matrices|ores?)\b|\b(?:samples?|materials?).{0,25}\b(?:accept|submit|send|suitable)\b|(?:кандай|кайсы).{0,35}(?:үлгү|материал)|(?:үлгү|материал).{0,30}(?:кабыл|өткөр|жөнөт)/iu;
-const methodology = /метод|методик|способ|процесс|этап[а-я]*|как\s+(?:вы\s+)?(?:провод|проход|дела|выполн|выпол|исслед|анализ|определ|измер|готов|подготавлива|осуществля|организ)|\bmethods?\b|\bhow\s+(?:do|does|are|is|will|would)|\bprocedures?\b|\bprocess\b|кантип|ыкма|усул|кандай жүргүз/iu;
+const methodology = /метод|методик|способ|процесс|этап[а-я]*|как\s+(?:(?:вы|у\s+вас)\s+)?(?:провод|проход|дела|выполн|выпол|исслед|анализ|определ|измер|готов|подготавлива|осуществля|организ)|\bmethods?\b|\bhow\s+(?:do|does|are|is|will|would)|\bprocedures?\b|\bprocess\b|кантип|ыкма|усул|кандай жүргүз/iu;
 const asksAmount = /объем|масса|массу|сколько.{0,16}(?:грамм|килограмм|литр)|how much (?:sample|material|water|soil)|volume|quantity|көлөм|масса/iu;
 function facet(question) {
   if (price.test(question)) return "price";
@@ -75,13 +76,26 @@ function isFollowup(question) {
   return !!facet(question) && terms.length <= 18 && terms.every(word => followupWords.test(word) || followupExtras.test(word));
 }
 const followupExtras = /^(?:через|отчет\p{L}*|протокол\p{L}*|i|we|at|carry|carried|out|done|been|to|reports?|timeframes?|шарт|талап|кылынат|жасалат|өтөт|бул|мындай|ушундай|буга|ага|анын|мунун|эми|болот|кетет|даяр|даярдалат|бүтөт|күндө|жыйынтыг\p{L}*|кандайча)$/u;
+const sampleWeight = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)?\s*(?:кг|г|килограмм(?:а|ов)?|грамм(?:а|ов)?|kg|g)(?![\p{L}\d])/iu;
+function followupWeight(question) {
+  const weight = question.match(sampleWeight)?.[0];
+  if (!weight) return "";
+  // Only a weight and conversational words can refine the last quoted rate.
+  // Extra material names, method codes or measurements belong to a new query.
+  const rest = words(question.replace(sampleWeight, ""));
+  return rest.every(word => followupWords.test(word) || word === "если") ? weight : "";
+}
 function priorTopic(question, docs, conversation) {
   const turns = (conversation?.messages || []).filter(turn => (turn.actor || turn.role) === "user").map(turn => turn.text);
   if (turns.at(-1) === question) turns.pop();
+  let lastIntent, weight = "";
   for (const previous of turns.slice(-8).reverse()) {
+    lastIntent ||= facet(previous);
     const serviceId = namedService(previous, docs);
-    if (serviceId) return { serviceId, subject: previous };
-    if (!isFollowup(previous)) break;
+    if (serviceId) return { serviceId, subject: previous, lastIntent, weight };
+    const refinement = followupWeight(previous);
+    if (!refinement && !isFollowup(previous)) break;
+    weight ||= refinement;
   }
   return null;
 }
@@ -108,13 +122,16 @@ function supportedQuestion(question, doc, tokens) {
   const known = new Set(doc.tokens);
   return details.every(word => tokens(word).every(token => known.has(token)));
 }
-const methodGrammar = /^(?:prepar(?:e|ed|ing)|measur(?:e|ed)|determin(?:e|ed)|before|during|анализг[ае]|аныкта\p{L}*|даярд\p{L}*)$/u;
+const methodGrammar = /^(?:вас|prepar(?:e|ed|ing)|measur(?:e|ed)|determin(?:e|ed)|before|during|анализг[ае]|аныкта\p{L}*|даярд\p{L}*)$/u;
 
 function retrieveService({content, question, locale, docs, conversation, tokens}) {
-  const intent = facet(question);
-  if (!intent) return null;
+  let intent = facet(question);
+  const weight = followupWeight(question);
+  if (!intent && !weight) return null;
   const explicitService = namedService(question, docs);
-  const prior = !explicitService && isFollowup(question) ? priorTopic(question, docs, conversation) : null;
+  const prior = !explicitService && (isFollowup(question) || weight) ? priorTopic(question, docs, conversation) : null;
+  if (!intent && prior?.lastIntent === "price") intent = "price";
+  if (!intent) return null;
   const serviceId = explicitService || prior?.serviceId;
   if (!serviceId) {
     // With an unrecognised code, generic words like "package" or "drill core"
@@ -137,8 +154,11 @@ function retrieveService({content, question, locale, docs, conversation, tokens}
   const subject = prior?.subject || question;
   const text = (prior ? subject + " " + question : question).toLowerCase().replace(/ё/g, "е");
   if (intent === "price") {
-    const previousSubject = prior ? words(subject).filter(word => !followupWords.test(word) && !followupExtras.test(word) && !genericTechnical.test(word)).join(" ") : "";
-    return servicePriceAnswers({content, docs, serviceId, question: previousSubject ? previousSubject + " " + question : question, locale});
+    const activeWeight = weight || prior?.weight;
+    const previousSubject = prior ? words(activeWeight ? subject.replace(sampleWeight, "") : subject)
+      .filter(word => !followupWords.test(word) && !followupExtras.test(word) && !genericTechnical.test(word)).join(" ") : "";
+    const priceQuestion = [previousSubject, activeWeight, weight ? "" : question].filter(Boolean).join(" ");
+    return servicePriceAnswers({content, docs, serviceId, question: priceQuestion, locale});
   }
   if (intent === "deadline") {
     const asksTestDuration = /(?:длится|продолжительность|duration|how long|узактыгы)/iu.test(question) && !/(?:отчет|результат|report|result|жыйынтык|отчёт)/iu.test(question);
