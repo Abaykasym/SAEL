@@ -3,7 +3,7 @@
 // An overview is an answer to a general question. Unrecognised words (for example
 // an analyte, a price or a location) leave the question to specific source retrieval.
 const materialWords = {
-  water: /^(?:water|waters|groundwater|вод[аыуе]|водой|суу(?:ну|нун|га|да|дан|лар\p{L}*)?)$/u,
+  water: /^(?:water|waters|groundwater|вод[аыуе]|водой|суу(?:ну|нун|га|да|дагы|дан|лар\p{L}*)?)$/u,
   soil: /^(?:soils?|почв(?:а|ы|у|е|ой|ах)?|топура(?:к|кка|кты|ктун|кта|ктан|ктар\p{L}*)|кыртыш\p{L}*)$/u,
   dust: /^(?:dust|пыл[ьиью]+|чаң(?:ды|дын|га|да|дан)?)$/u,
   environment: /^(?:environment(?:al)?|ecological|экологи\p{L}*|айлана|чөйрө\p{L}*)$/u
@@ -44,13 +44,17 @@ function overviewTopic(value) {
   return topic;
 }
 
-const dissolvedMetalsRu = /раствор[её]нн(?:ые|ых|ыми)\s+металл(?:ы|ов|ами)(?!\p{L})/iu;
+const dissolvedMetals = {
+  ru: /раствор[её]нн(?:ые|ых|ыми)\s+металл(?:ы|ов|ами)(?!\p{L})/iu,
+  en: /\bdissolved metals?\b/iu,
+  kg: /(?<!\p{L})эриген\s+металлдар(?:ды|дын)?(?!\p{L})/iu
+};
 
-function isDissolvedMetalsMethod(question) {
-  if (!dissolvedMetalsRu.test(question)) return false;
+function isDissolvedMetalsMethod(question, analyte) {
+  if (!analyte.test(question)) return false;
   // Removing only this analyte and ordinary question wording lets the existing
   // water classifier keep separate prices, deadlines and any other substances.
-  const remaining = question.replace(dissolvedMetalsRu, " ").replace(/(?<!\p{L})(?:если|надо|нужно|хотим|хочу|чтобы)(?!\p{L})/giu, " ");
+  const remaining = question.replace(analyte, " ").replace(/(?<!\p{L})(?:если|надо|нужно|хотим|хочу|чтобы)(?!\p{L})/giu, " ");
   return overviewTopic(remaining) === "water";
 }
 
@@ -58,15 +62,16 @@ function retrieveEnvironment(content, question, locale, docs) {
   const q = question.toLowerCase().replace(/ё/g, "е");
   const asksIfSafeToDrink = /(?:можно\s+ли.{0,25}пить|пригодн\p{L}*.{0,30}пить|безопасн\p{L}*.{0,30}пить|safe.{0,15}(?:drink|consum)|potab(?:le|ility)|can\s+(?:i|we|you)\s+drink|ичсе.{0,15}болобу|ичүүгө.{0,15}(?:жарактуу|коопсуз))/u.test(q);
   if (asksIfSafeToDrink) return [];
-  const dissolvedMethod = locale === "ru" && isDissolvedMetalsMethod(question);
+  const analyte = dissolvedMetals[locale];
+  const dissolvedMethod = analyte && isDissolvedMetalsMethod(question, analyte);
   const topic = dissolvedMethod ? "water" : overviewTopic(question);
   if (!topic) return null;
   const service = docs.find(doc => doc.id === "service-environment");
   if (!service) return [];
   if (dissolvedMethod) {
-    const faq = service.passages.find(item => item.kind === "faq" && isDissolvedMetalsMethod(item.title));
-    const water = service.passages.find(item => item.kind === "faq" && overviewTopic(item.title) === "water" && dissolvedMetalsRu.test(item.text));
-    const method = service.passages.find(item => item.kind === "method" && overviewTopic(item.title) === "water" && dissolvedMetalsRu.test(item.text));
+    const faq = service.passages.find(item => item.kind === "faq" && isDissolvedMetalsMethod(item.title, analyte));
+    const water = service.passages.find(item => item.kind === "faq" && overviewTopic(item.title) === "water" && analyte.test(item.text));
+    const method = service.passages.find(item => item.kind === "method" && overviewTopic(item.title) === "water" && analyte.test(item.text));
     const current = faq || water || method;
     return current ? [{ ...service, kind: "answer", text: current.text, score: 10 }] : [];
   }

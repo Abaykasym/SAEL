@@ -6,7 +6,8 @@ const englishVocabulary = (
   "sample samples sampling preparation shipment shipping packaging container bottle " +
   "results report quotation quote request attach attachment specialist urgent turnaround " +
   "laboratory analysis testing water payment price pricing hours address inspection " +
-  "flotation methods international internationally country schedule deadline receive"
+  "flotation methods international internationally country schedule deadline receive " +
+  "gold silver metals dissolved assay assays"
 ).split(" ");
 const russianVocabulary = (
   "проба пробы пробу образец образцы образцов образцами пробоподготовка пробоподготовки пробоподготовке пробоподготовку " +
@@ -35,6 +36,7 @@ for (const [correct, misspelled] of [
     if (word.includes(correct)) russianTypos.set(word.replace(correct, misspelled), word);
   }
 }
+const kyrgyzMaterials = "алтын алтынды алтындын күмүш күмүштү күмүштүн эриген металлдар металлдарды металлдардын".split(" ");
 const kyrgyzVocabulary = (
   "үлгү үлгүнү үлгүнүн үлгүсүн үлгүсүнүн үлгүлөр үлгүлөрдү үлгүлөрдүн үлгүлөрү " +
   "өлкө өлкөдөн өлкөлөрдөн жөнөтсөм жөнөтсөк жөнөтө жөнөтүү жөнөтсө жөнөтүлөт " +
@@ -42,17 +44,29 @@ const kyrgyzVocabulary = (
   "мөөнөт мөөнөтү мөөнөттө мөөнөтүн өткөрсө өткөрүү өлчөмү үчүн " +
   "жыйынтык жыйынтыгы жыйынтыгын жыйынтыктар жыйынтыктарды суунун суудагы " +
   "баасы талдоо талдайсыңар талдайсыздар убактыңар убактыңыздар " +
-  "айлана чөйрө чөйрөнүн көп элементтүү изилдөөлөр сыноолор лабораториялык"
-).split(" ");
+  "айлана чөйрө чөйрөнүн көп элементтүү изилдөөлөр сыноолор лабораториялык " +
+  "аныктайсыңар аныктайсыңарбы өткөрөсүңөр өткөрөсүңөрбү үлгүлөргө"
+).split(" ").concat(kyrgyzMaterials);
 const foldedKyrgyz = word => word.replace(/ө/g, "о").replace(/ү/g, "у").replace(/ң/g, "н");
 const kyrgyzKeyboard = new Map(kyrgyzVocabulary.map(word => [foldedKyrgyz(word), word]));
+// Common omissions occur together with keyboards that lack ө, ү and ң.
+// Match complete words to keep chemical symbols, codes and other nouns intact.
+for (const word of kyrgyzMaterials) {
+  const folded = foldedKyrgyz(word);
+  if (folded.includes("кумуш")) kyrgyzKeyboard.set(folded.replace("кумуш", "кумш"), word);
+  if (folded.includes("металлд")) {
+    kyrgyzKeyboard.set(folded.replace("металлд", "металд"), word);
+    kyrgyzKeyboard.set(folded.replace("металлд", "метлад"), word);
+  }
+}
 
 const frequentTypos = new Map(Object.entries({
   urgnt: "urgent", specalist: "specialist", specilist: "specialist", qoutation: "quotation",
   contaner: "container", sampel: "sample", sampls: "samples", shippng: "shipping",
   analisys: "analysis", anlysis: "analysis", prce: "price", reslts: "results",
   recieve: "receive", shiping: "shipping", packging: "packaging", flotaton: "flotation",
-  enqurey: "enquiry", reqest: "request", turrnaround: "turnaround"
+  enqurey: "enquiry", reqest: "request", turrnaround: "turnaround",
+  golld: "gold", glod: "gold", silvr: "silver", disolved: "dissolved"
 }));
 function swappedLetters(a, b) {
   if (a.length !== b.length) return false;
@@ -88,7 +102,11 @@ function repairText(value) {
   // An explicit return to the laboratory discussion is not an analyte or tariff qualifier.
   // Keep any named material in the lead-in and a standalone topic-change message intact.
   const source = String(value || "").normalize("NFC").replace(
-    /^\s*(?:давайте\s+)?верн[её]мся\s+к\s+(?:лабораторным\s+)?(?:пробам|образцам|анализам|исследованиям)\s*[,.:;!?—–-]+\s*(?=\p{L})/iu, "");
+    /^\s*(?:(?:давайте\s+)?верн[её]мся\s+к\s+(?:лабораторным\s+)?(?:пробам|образцам|анализам|исследованиям)|(?:let['’]s\s+(?:go|get)\s+)?back to (?:my |our |the )?samples?|(?:эми\s+)?(?:кайра\s+)?[үу]лг[үу]л[өо]рг[өо]\s+(?:кайра\s+)?келели)\s*[,.:;!?—–-]+\s*(?=\p{L})/iu, "");
+  // A per-sample follow-up changes neither the material nor the method.
+  // Only rewrite the whole phrase, excluding any stated code or quantity.
+  if (/^\s*(?:and\s+)?(?:what(?:['’]s| is)\s+(?:the\s+)?(?:price|cost)|how much|(?:the\s+)?(?:price|cost))\s+(?:per|for (?:a|one)|a)\s+sample\s*[?.!]*\s*$/iu.test(source)) return "How much does it cost?";
+  if (/^\s*(?:(?:а|ал эми)\s+)?(?:баасычы|бир\s+[үу]лг[үу](?:н[үу]н баасы канча| канча турат))\s*[?.!]*\s*$/iu.test(source)) return "Канча турат?";
   // The shortened material name is ambiguous alone and may be an initialism.
   const waterQuestion = source.replace(/((?:провер|анализир|исслед|тестир)\p{L}*\s+)(вду)(?![\p{L}\p{N}/-])/giu,
     (original, verb, noun) => noun === noun.toUpperCase() ? original : verb + "воду");
@@ -102,6 +120,9 @@ function repairText(value) {
     } else if (/^[а-яёөүң]+$/u.test(word)) {
       const keyboard = kyrgyzKeyboard.get(foldedKyrgyz(word));
       if (keyboard) return keyboard;
+      const folded = foldedKyrgyz(word);
+      const transposed = kyrgyzMaterials.filter(candidate => swappedLetters(folded, foldedKyrgyz(candidate)));
+      if (transposed.length === 1) return transposed[0];
       if (russianTypos.has(word)) return russianTypos.get(word);
       vocabulary = /[өүң]/u.test(word) ? kyrgyzVocabulary : russianVocabulary;
     } else return token;

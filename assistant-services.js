@@ -65,12 +65,13 @@ const asksAmount = /объем|масса|массу|сколько.{0,16}(?:г�
 function facet(question) {
   if (price.test(question)) return "price";
   if (deadline.test(question) || /\btime[ -]?frames?\b|жыйынты[кг]\p{L}*.{0,30}качан|качан.{0,30}(?:алсам|алабыз|алса|алынат|бүтөт)/iu.test(question)) return "deadline";
+  if (/^\s*(?:and\s+)?(?:what|how) about (?:gold|silver|palladium|platinum)(?: in (?:the )?ore)?[?.!\s]*$/iu.test(question)) return "methods";
   // «Пробоподготовка» names a service, not a request about accepted specimens.
   if (specimens.test(question.replace(/пробоподготов\p{L}*/giu, "")) && !asksAmount.test(question)) return "samples";
   if (methodology.test(question) || /кандай\s+(?:өтөт|аткарылат|аныкталат|даярдалат|талданат)/iu.test(question)) return "methods";
   return null;
 }
-const followupWords = /^(?:а|и|по|у|за|в|до|из|на|от|вы|это|эт\p{L}*|тот|так\p{L}*|же|сам\p{L}*|потом|можно|ли|примерно|мне|его|ее|он[аои]?|они|мог\p{L}*|мо[ей]|там|для|тогда|ваш\p{L}*|необходим\p{L}*|нуж\p{L}*|сколько|стои\p{L}*|цена|цены|каки\p{L}*|како\p{L}*|кака\p{L}*|каку\p{L}*|когда|как|срок\p{L}*|заним\p{L}*|займ\p{L}*|времен\p{L}*|дн\p{L}*|д[её]нь|долго|быстро|рабоч\p{L}*|готов\p{L}*|буд\p{L}*|стоимост\p{L}*|обойд\p{L}*|получ\p{L}*|перед\p{L}*|результат\p{L}*|ответ\p{L}*|испытани\p{L}*|услуг\p{L}*|выполн\p{L}*|провод\p{L}*|проход\p{L}*|анализ\p{L}*|расцен\p{L}*|исследов\p{L}*|метод\p{L}*|проб(?:а|ы|у|е|ам|ами|ах)?|образ(?:ец|ц\p{L}*)|материал\p{L}*|принима\p{L}*|применя\p{L}*|требу\p{L}*|расскажите|скажите|подскажите|пожалуйста|and|also|so|what|which|the|is|are|a|an|my|can|could|about|for|in|it|that|this|these|those|its|how|much|long|soon|does|do|would|will|you|your|use|used|price|costs?|costing|pricing|turnaround|time|days?|take|when|receive|results?|ready|get|samples?|materials?|methods?|accepted?|accept|work|analysis|analy[sz]ed|perform\p{L}*|test\p{L}*|please|ал|анда|жана|кандай|кайсы|канча|кантип|баа\p{L}*|мөөнөт\p{L}*|качан|турат|үлгү\p{L}*|ыкма\p{L}*|усул\p{L}*|жыйынтык\p{L}*|талд\p{L}*|кабыл|ал\p{L}*|убакыт\p{L}*|жүргүз\p{L}*|сыноо\p{L}*|созул\p{L}*|үчүн|керек)$/u;
+const followupWords = /^(?:а|и|по|у|за|в|до|из|на|от|вы|это|эт\p{L}*|тот|так\p{L}*|же|сам\p{L}*|потом|можно|ли|примерно|мне|его|ее|он[аои]?|они|мог\p{L}*|мо[ей]|там|для|тогда|ваш\p{L}*|необходим\p{L}*|нуж\p{L}*|сколько|стои\p{L}*|цена|цены|каки\p{L}*|како\p{L}*|кака\p{L}*|каку\p{L}*|когда|как|срок\p{L}*|заним\p{L}*|займ\p{L}*|времен\p{L}*|дн\p{L}*|д[её]нь|долго|быстро|рабоч\p{L}*|готов\p{L}*|буд\p{L}*|стоимост\p{L}*|обойд\p{L}*|получ\p{L}*|перед\p{L}*|результат\p{L}*|ответ\p{L}*|испытани\p{L}*|услуг\p{L}*|выполн\p{L}*|провод\p{L}*|проход\p{L}*|анализ\p{L}*|расцен\p{L}*|исследов\p{L}*|метод\p{L}*|проб(?:а|ы|у|е|ам|ами|ах)?|образ(?:ец|ц\p{L}*)|материал\p{L}*|принима\p{L}*|применя\p{L}*|требу\p{L}*|расскажите|скажите|подскажите|пожалуйста|and|also|so|what|which|the|is|are|a|an|my|can|could|about|for|in|it|that|this|these|those|its|how|much|long|soon|does|do|would|will|you|your|use|used|price|costs?|costing|pricing|turnaround|time|days?|take|when|receive|results?|ready|get|samples?|materials?|methods?|accepted?|accept|work|analysis|analy[sz]ed|perform\p{L}*|test\p{L}*|please|ал|анда|жана|кандай|кайсы|канча|кантип|баа\p{L}*|мөөнөт\p{L}*|качан|турат|үлгү\p{L}*|ыкма\p{L}*|усул\p{L}*|жыйынтык\p{L}*|талд\p{L}*|кабыл|ал(?!тын)\p{L}*|убакыт\p{L}*|жүргүз\p{L}*|сыноо\p{L}*|созул\p{L}*|үчүн|керек)$/u;
 function isFollowup(question) {
   const terms = words(question);
   return !!facet(question) && terms.length <= 18 && terms.every(word => followupWords.test(word) || followupExtras.test(word));
@@ -122,7 +123,7 @@ function supportedQuestion(question, doc, tokens) {
   const known = new Set(doc.tokens);
   return details.every(word => tokens(word).every(token => known.has(token)));
 }
-const methodGrammar = /^(?:вас|prepar(?:e|ed|ing)|measur(?:e|ed)|determin(?:e|ed)|before|during|анализг[ае]|аныкта\p{L}*|даярд\p{L}*)$/u;
+const methodGrammar = /^(?:вас|run|prepar(?:e|ed|ing)|measur(?:e|ed)|determin(?:e|ed)|before|during|анализг[ае]|аныкта\p{L}*|даярд\p{L}*|өткөрөсүңөр(?:бү)?)$/u;
 
 function retrieveService({content, question, locale, docs, conversation, tokens}) {
   let intent = facet(question);
@@ -156,7 +157,7 @@ function retrieveService({content, question, locale, docs, conversation, tokens}
   if (intent === "price") {
     const activeWeight = weight || prior?.weight;
     const previousSubject = prior ? words(activeWeight ? subject.replace(sampleWeight, "") : subject)
-      .filter(word => !followupWords.test(word) && !followupExtras.test(word) && !genericTechnical.test(word)).join(" ") : "";
+      .filter(word => !followupWords.test(word) && !followupExtras.test(word) && !genericTechnical.test(word) && !methodGrammar.test(word)).join(" ") : "";
     const priceQuestion = [previousSubject, activeWeight, weight ? "" : question].filter(Boolean).join(" ");
     return servicePriceAnswers({content, docs, serviceId, question: priceQuestion, locale});
   }
