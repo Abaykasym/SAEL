@@ -3,6 +3,7 @@
 /* Retrieval contains public, currently visible material and explicitly published assistant knowledge. */
 const LANGUAGES = ["ru", "kg", "en"];
 const { retrieveEnvironment } = require("./assistant-environment");
+const { retrieveService } = require("./assistant-services");
 const STOP = new Set(["как","для","что","это","или","мне","вас","ли","по","на","вы","мы","где","можно","посмотреть","нужно","the","and","what","how","for","can","you","are","with","where","find","do","does","is","of","to","in","my","me","бир","менен","кантип","кайдан","көрүүгө","болот"]);
 function plain(value) {
   return String(value ?? "").replace(/<(script|style|iframe|object)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ").replace(/<[^>]*>/g, " ")
@@ -21,6 +22,8 @@ function flatten(value, locale) {
 // Inflected matrix and service names must match even in short words such as «воды».
 // Keep instrument models, chemical symbols and price codes intact.
 const wordFamilies = [
+  [/^руд(?:а|ы|у|е|ой|ах|ами)?$|^ores?$/u, "ore"],
+  [/^экологи\p{L}*$/u, "environment"],
   [/^вод(?:а|ы|у|е|ой|ою|ах|ами)?$|^water$|^суу(?:ну|нун|да|га|лар\p{L}*)?$/u, "water"],
   [/^почв\p{L}*$|^soil[s]?$|^топурак\p{L}*$/u, "soil"],
   [/^пыл(?:ь|и|ью|ев\p{L}*)$|^dust$|^чаң\p{L}*$/u, "dust"],
@@ -68,7 +71,9 @@ function buildKnowledge(content = {}, requestedLocale = "ru") {
   function add(id, title, body, url, kind = "site", tags = "", passages = [], summary = "") {
     title = plain(title); body = plain(body);
     if (!title || !body) return;
-    docs.push({ id, title, text: body.slice(0, 9000), url: typeof url === "string" ? url : "", kind, tokens: tokens(title + " " + tags + " " + body), titleTokens: tokens(title), tagTokens: tokens(tags), passages, summary });
+    const doc = { id, title, text: body.slice(0, 9000), url: typeof url === "string" ? url : "", kind, tokens: tokens(title + " " + tags + " " + body), titleTokens: tokens(title), tagTokens: tokens(tags), passages, summary };
+    docs.push(doc);
+    return doc;
   }
   const group = prefix => Object.entries(copy).filter(([key]) => key.startsWith(prefix + ".") && !/(?:cta|link|eyebrow|placeholder|sending|success|error|demo|endpoint|status|\.th\d|\.choose|\.empty|\.prompt|\.code|\.filter|\.search|\.request)/i.test(key)).map(([, value]) => plain(value)).filter(Boolean).join(" · ");
   const servicePages = new Map();
@@ -117,7 +122,17 @@ function buildKnowledge(content = {}, requestedLocale = "ru") {
         if (Array.isArray(pair) && plain(pair[0]) && plain(pair[1])) passages.push({ kind: "faq", title: plain(pair[0]), text: plain(pair[1]) });
       }
     }
-    add("service-" + service.id, text(service.name, locale) || text(page.title, locale), body.filter(Boolean).join(" · "), url, "service", service.category, passages, plain(details.lead) || text(service.desc, locale));
+    const doc = add("service-" + service.id, text(service.name, locale) || text(page.title, locale), body.filter(Boolean).join(" · "), url, "service", service.category, passages, plain(details.lead) || text(service.desc, locale));
+    if (doc) {
+      doc.serviceId = service.id;
+      doc.category = service.category;
+      if (visible(page, "detail-samples")) {
+        doc.sampleTags = (details.sampleTags || []).map(plain).filter(Boolean);
+        doc.sampleDescription = text(service.samples, locale);
+        doc.requirements = (details.requirements || []).map(plain).filter(Boolean);
+        doc.pricingNote = plain(details.note);
+      }
+    }
   }
   const allPrices = (content.priceEntries || []).filter(publicItem), homePrices = visible(home, "price"), priceAccess = new Map();
   if (homePrices) for (const item of allPrices) priceAccess.set(item, "index.html?category=" + encodeURIComponent(item.category || "") + "#price");
@@ -129,7 +144,8 @@ function buildKnowledge(content = {}, requestedLocale = "ru") {
   for (const [item, url] of priceAccess) {
     const detail = homePrices ? text(item.detailLocalized, locale) || text(content.priceTranslations?.details?.[item.detail], locale) || (locale === "en" ? plain(item.detail) : "") : "";
     const amount = text(item.amountLocalized, locale) || text(content.priceTranslations?.amounts?.[item.amount], locale) || plain(item.amount);
-    add("price-" + (item.id || item.code || allPrices.indexOf(item)), text(item.title, locale), [plain(item.code), detail, amount, "USD", plain(copy["price.note"])].filter(Boolean).join(" · "), url, "price", plain(item.code), [], [plain(item.code), amount].filter(Boolean).join(" · "));
+    const doc = add("price-" + (item.id || item.code || allPrices.indexOf(item)), text(item.title, locale), [plain(item.code), detail, amount, "USD", plain(copy["price.note"])].filter(Boolean).join(" · "), url, "price", plain(item.code), [], [plain(item.code), amount].filter(Boolean).join(" · "));
+    if (doc) doc.price = { category: item.category, code: plain(item.code), amount, detail };
   }
   if (about) {
     const details = content.aboutContent?.[locale] || {}, body = [plain(details.lead)];
@@ -163,9 +179,8 @@ function buildKnowledge(content = {}, requestedLocale = "ru") {
   for (const article of content.assistant?.knowledge || []) if (publicItem(article) && article.status === "published") add("knowledge-" + article.id, text(article.title, locale), text(article.text, locale), "", "approved", plain(article.tags));
   return docs;
 }
-function retrieve(content, question, locale = "ru") {
+function retrieve(content, question, locale = "ru", conversation) {
   const source = plain(question), query = tokens(source), docs = buildKnowledge(content, locale);
-  if (!query.length) return [];
   const specific = /(?:золот|алтын|gold|серебр|silver|күмүш|платин|platin|паллад|pallad|вод[аыуе]|почв|пыл[ьи]|суу|топурак|чаң|water|soil|dust|ICP[\s-]?(?:MS|AES|OES)|пробоподготов|металлург|metallurg|эколог|environment|inspection|инспек|флотац|flotat|выщелач|leach|\b(?:Au|Ag|Pt|Pd)\b|\b[a-z]{1,5}\d+[a-z]?\b)/iu.test(source);
   const priceIntent = /(?:цен[аыуе]|прайс|расцен|стоимост|сколько.{0,20}стоит|\bprices?\b|pricing|price[\s-]?list|\bcosts?\b|\brates?\b|how much|баа|баасы|баалар)/iu.test(source);
   const sampleIntent = /(?:подгот|отправ|упаков|маркир|транспорт|документ|prepare|preparation|send|ship|packag|label|paperwork|documents?|даярд|жөнөт|таңгак|документ)/iu.test(source) && /(?:проб|образ|sample|үлг)/iu.test(source);
@@ -189,13 +204,16 @@ function retrieve(content, question, locale = "ru") {
     if (deliverySteps?.length) return [{ ...process, kind: "answer", text: deliverySteps.join(" "), score: 100 }];
   }
   if (hoursIntent || (contactIntent && (!specific || /(?:адрес|телефон|\bcontacts?\b|\baddress\b|\bphone\b|дарек)/iu.test(source)))) return byIds(["contacts"]);
+  const environmental = retrieveEnvironment(content, source, locale, docs);
+  if (environmental !== null) return environmental;
+  const serviceAnswer = retrieveService({content, question: source, locale, docs, conversation, tokens});
+  if (serviceAnswer !== null) return serviceAnswer;
+  if (!query.length) return [];
   const codeWords = query.filter(word => /^(?=[a-z\d]*[a-z])(?=[a-z\d]*\d)[a-z\d]+$/i.test(word));
   if (codeWords.length) {
     const prices = docs.filter(doc => doc.kind === "price" && codeWords.some(code => doc.tagTokens.includes(code)));
     if (prices.length) return prices.slice(0, 6).map(doc => ({ ...doc, score: 100 }));
   }
-  const environmental = retrieveEnvironment(content, source, locale, docs);
-  if (environmental !== null) return environmental;
   const topic = query.filter(word => !commonSubject.has(word) && word !== "price");
   const priceNavigation = /^(?:скачать|лист|прайслист|услуг[а-я]*|расценк[а-я]*|ценник|pdf|download|list|rates?|services?|кызмат\p{L}*)$/u;
   if (priceIntent && !specific && topic.every(word => priceNavigation.test(word))) return byIds(["overview-prices"]);

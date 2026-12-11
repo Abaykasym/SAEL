@@ -64,7 +64,7 @@ function createAnswerer({root,fetch:request=globalThis.fetch,now=()=>new Date()}
   locale=messages[locale]?locale:"ru";const msg=messages[locale];
   if(/^(?:здравствуйте|добрый (?:день|вечер)|привет|салам|саламатсызбы|hello|hi|good (?:morning|afternoon))[!.,\s]*$/i.test(text.trim()))return{text:localized(content.assistant?.welcome,locale)||msg.human,sources:[],needsHuman:false,reason:"greeting",mode:"knowledge"};
   if(asksForHuman(text))return{text:msg.human,sources:[],needsHuman:true,reason:"user_requested",mode:"knowledge"};
-  const docs=retrieve(content,text,locale);
+  const docs=retrieve(content,text,locale,conversation);
   // A directly matched, published service answer already contains the answer in the
   // visitor's language, including any required clarification or specialist referral.
   if(docs[0]?.kind==="answer")return fallback(docs,locale,"published_answer");
