@@ -12,6 +12,7 @@ const gzip = promisify(require("node:zlib").gzip);
 const { defaultAssistant } = require("./assistant-config");
 const { siteImagePath } = require("./site-assets");
 const { updateEquipmentCatalog, EQUIPMENT_REVISION } = require("./cms-equipment-update");
+const { installEnvironmentalFaqs } = require("./assistant-environment");
 const { handleSupportPrices } = require("./support-prices");
 
 const COOKIE = "sael_cms_session";
@@ -369,13 +370,24 @@ function createCms(options) {
     });
   }
   function seedContent() { return typeof options.seed === "function" ? options.seed() : options.seed; }
-  function seedEnvelope() { const content = clone(seedContent()); validateContent(content); return { schemaVersion: 1, equipmentRevision: EQUIPMENT_REVISION, revision: 1, updatedAt: new Date().toISOString(), content }; }
+  function seedEnvelope() { const content = clone(seedContent()); validateContent(content); return { schemaVersion: 1, equipmentRevision: EQUIPMENT_REVISION, environmentFaqRevision: 1, revision: 1, updatedAt: new Date().toISOString(), content }; }
   function needsEquipmentUpdate(state) {
     return !(state.equipmentRevision >= EQUIPMENT_REVISION) && seedContent()?.equipment?.some(item => item.id === "equipment-zetium");
   }
-  function migratedEquipment(state) {
-    const next = { ...state, content: clone(state.content), equipmentRevision: EQUIPMENT_REVISION };
-    updateEquipmentCatalog(next.content, seedContent(), state.equipmentRevision);
+  function needsEnvironmentFaqs(state) {
+    return !(state.environmentFaqRevision >= 1) && !!seedContent()?.serviceContent?.environment;
+  }
+  function needsUpdate(state) { return needsEquipmentUpdate(state) || needsEnvironmentFaqs(state); }
+  function migratedContent(state) {
+    const next = { ...state, content: clone(state.content) };
+    if (needsEquipmentUpdate(state)) {
+      updateEquipmentCatalog(next.content, seedContent(), state.equipmentRevision);
+      next.equipmentRevision = EQUIPMENT_REVISION;
+    }
+    if (needsEnvironmentFaqs(state)) {
+      installEnvironmentalFaqs(next.content, seedContent());
+      next.environmentFaqRevision = 1;
+    }
     return next;
   }
   async function content() {
@@ -383,16 +395,16 @@ function createCms(options) {
     if (!fs.existsSync(files.content)) await mutate(async () => { if (!fs.existsSync(files.content)) await atomic(files.content, seedEnvelope()); });
     let state = await read(files.content, null);
     if (!state || !object(state.content) || !Number.isSafeInteger(state.revision)) fail(503, "store_invalid");
-    if (needsEquipmentUpdate(state)) {
+    if (needsUpdate(state)) {
       state = await mutate(async () => {
         const previous = await read(files.content, null);
-        if (!needsEquipmentUpdate(previous)) return previous;
-        const updated = migratedEquipment(previous);
+        if (!needsUpdate(previous)) return previous;
+        const updated = migratedContent(previous);
         updated.revision++;
         updated.updatedAt = new Date().toISOString();
         await backup(previous);
         await atomic(files.content, updated);
-        await audit("system", "equipment_updated", { revision: updated.revision });
+        await audit("system", "content_updated", { revision: updated.revision, equipmentUpdated: needsEquipmentUpdate(previous), environmentFaqsUpdated: needsEnvironmentFaqs(previous) });
         return updated;
       });
     }
@@ -921,7 +933,7 @@ function createCms(options) {
           requireAdmin(actor);
           const previous = await read(files.content, null); if (!previous || previous.revision !== input.revision) fail(409, "revision_conflict", { revision: previous?.revision });
           const snapshot = await read(path.join(backupDir, restore[1]), null); if (!snapshot || !object(snapshot.content)) fail(404, "backup_not_found");
-          const restored = needsEquipmentUpdate(snapshot) ? migratedEquipment(snapshot) : snapshot;
+          const restored = needsUpdate(snapshot) ? migratedContent(snapshot) : snapshot;
           validateContent(restored.content);
           const next = { ...restored, revision: previous.revision + 1, updatedAt: new Date().toISOString() };
           await backup(previous); await atomic(files.content, next); await audit(actor.username, "content_restored", { sourceRevision: snapshot.revision, revision: next.revision }); return next;

@@ -1,6 +1,8 @@
 "use strict";
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs/promises"), path = require("node:path"), os = require("node:os"), { PassThrough } = require("node:stream");
 const { createAssistant, normalizeHours, workingHours } = require("../assistant-server");
+const { createAnswerer } = require("../assistant-ai");
+const published = require("../cms-seed.json");
 
 function content() { return { settings: { phone: "+996313331925", email: "lab@example.test" }, assistant: { enabled: true, title: { ru: "Помощник", kg: "Жардамчы", en: "Assistant" }, welcome: { ru: "Я ИИ-помощник SAEL", kg: "ИИ жардамчы", en: "I am SAEL AI" }, hours: { timezone: "Asia/Bishkek", weekdays: [1, 2, 3, 4, 5], start: "08:00", end: "17:00" }, instructions: "PRIVATE INSTRUCTIONS", knowledge: [{ id: "secret", status: "draft", text: { ru: "PRIVATE DRAFT KNOWLEDGE" } }] } }; }
 async function fixture(t, extra = {}) {
@@ -27,6 +29,30 @@ async function fixture(t, extra = {}) {
   t.after(async () => { instances.forEach(instance => instance.close()); await Promise.all(instances.map(instance => instance.ready)); await new Promise(resolve => setTimeout(resolve, 30)); assert(path.resolve(folder).startsWith(path.join(path.resolve(os.tmpdir()), "sael-assistant-test-"))); await fs.rm(folder, { recursive: true, force: true }); for (const [key, value] of Object.entries(old)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
   return api;
 }
+
+test("visitor chat answers the two reported environmental questions from the relevant service", async t => {
+  const f = await fixture(t, {
+    getContent: async () => ({content: published}),
+    answer: createAnswerer({root: __dirname, fetch: null}),
+    aiConfigured: () => false
+  });
+  const chat = await f.create();
+  const endpoint = "/api/assistant/conversations/" + chat.id + "/messages";
+  const cases = [
+    {question: "Как проводят анализ воды?", terms: [/вод/iu, /ион|металл|физико-хим/iu, /хроматограф|мокр.{1,4} хими|ICP-/iu]},
+    {question: "анализ проб окружающей среды", terms: [/вод/iu, /почв/iu, /пыл/iu]}
+  ];
+  for (const {question, terms} of cases) {
+    const response = await f.request(endpoint, "POST", {text: question}, chat.headers);
+    assert.equal(response.status, 200);
+    const reply = response.json.conversation.messages.at(-1);
+    assert.equal(reply.actor, "assistant");
+    for (const term of terms) assert.match(reply.text, term, question);
+    assert.doesNotMatch(reply.text, /отгрузк|инспекци|флотаци|Zetium|металлург/iu, question);
+    assert.match(reply.sources[0]?.url || "", /environment/, question);
+    for (const source of reply.sources) assert.doesNotMatch(source.url, /inspection|metallurgy|#services|company-overview/, question);
+  }
+});
 
 test("working hours use Bishkek weekdays and exclude evening and weekend", () => {
   const hours = normalizeHours({ timezone: "Asia/Bishkek", weekdays: [1, 2, 3, 4, 5], start: "08:00", end: "17:00" });

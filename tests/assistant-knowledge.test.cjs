@@ -57,3 +57,23 @@ test("generic price, service-choice and sample questions select relevant sources
  for(const[lang,list]of Object.entries(questions)){assert.equal(retrieve(seed,list[0],lang)[0].id,"overview-services");assert.equal(retrieve(seed,list[1],lang)[0].id,"overview-prices");const samples=retrieve(seed,list[2],lang);assert.equal(samples[0].id,"overview-samples");assert(samples.some(doc=>doc.id==="service-preparation"));}
  assert.equal(retrieve(seed,"несуществующий флюороквантовый параметр","ru").length,0);assert.equal(retrieve(seed,"the and how","en").length,0);
 });
+
+test("water answers respect edited FAQs, methods and publication of the environmental service", () => {
+ const content = clone(seed);
+ const question = "Как проводят анализ воды?";
+ const faqAnswer = "Для анализа воды опубликована памятка WATER-FAQ.";
+ content.serviceContent.environment.ru.faq = [[question, faqAnswer]];
+ const docs = () => retrieve(content, question, "ru");
+ assert(docs().some(doc => doc.text.includes(faqAnswer)), "uses the approved answer");
+ hide(content, "service-environment", "detail-faq");
+ assert(!JSON.stringify(docs()).includes("WATER-FAQ"), "honours hidden FAQs");
+ const edited = "Для воды действует утверждённая программа WATER-UPDATED.";
+ const method = content.serviceContent.environment.ru.methods.find(item => item.title === "Вода");
+ assert(method);
+ method.text = edited;
+ assert(docs().some(doc => doc.text.includes(edited)), "uses the current published method");
+ hide(content, "service-environment", "detail-methods");
+ assert(!JSON.stringify(docs()).includes("WATER-UPDATED"), "honours hidden methods");
+ content.pages.find(page => page.kind === "service" && page.serviceId === "environment").status = "draft";
+ assert(!docs().some(doc => doc.url.includes("service=environment")), "cannot cite the unpublished page");
+});

@@ -4737,6 +4737,34 @@
           [
             "Что нужно для программы ABA/NAG?",
             "Опишите материал, задачу оценки кислотного дренажа и доступное количество пробы. Программа и подготовка согласуются до начала работ."
+          ],
+          [
+            "Как проводят анализ воды?",
+            "Сначала согласуем, какие показатели нужны для вашей пробы. В поверхностных и подземных водах можно измерить pH, мутность и электропроводность. Для определения растворённых металлов пробу фильтруют и анализируют методом ICP-AES, а для следовых концентраций применяют ICP-MS. До отбора сообщите лаборатории источник воды и интересующие показатели, чтобы согласовать тару, объём пробы и условия доставки."
+          ],
+          [
+            "Какие пробы окружающей среды анализирует SAEL?",
+            "SAEL исследует воду, почву и пыль, собранную на фильтрах. В воде можно определить ионы и металлы, в почве — pH и содержание металлов, на фильтре — массу осевшей пыли. Чтобы подобрать метод, укажите материал пробы и что требуется определить. Какой материал вы планируете передать?"
+          ],
+          [
+            "Как проводят анализ почвы?",
+            "Для почвы можно определить pH, ёмкость катионного обмена, соединения азота или содержание металлов. Для многоэлементного анализа металлов применяют ICP-AES. Укажите нужные показатели и место отбора, чтобы лаборатория согласовала массу, подготовку и упаковку пробы."
+          ],
+          [
+            "Как анализируют пыль на фильтрах?",
+            "Массу осевшей на фильтре пыли определяют взвешиванием. Если нужен химический состав, можно отдельно заказать определение свинца, серебра или диоксида кремния. Укажите, какой показатель нужен, и согласуйте с лабораторией тип фильтра и упаковку до отправки."
+          ],
+          [
+            "Как получить результаты анализа воды?",
+            "Лаборатория готовит отчёт по согласованным показателям и указывает применённую аналитическую схему. Результаты передают способом, который согласовали с вами при заказе. Если нужен определённый формат отчёта, укажите это в заявке."
+          ],
+          [
+            "Какой объём воды нужен и как доставить пробу?",
+            "Объём пробы, тара и условия доставки зависят от показателей. До отбора сообщите лаборатории, откуда вода и что нужно определить. Специалист подскажет объём для выбранных исследований, потребуется ли консервация и в какой срок доставить пробу."
+          ],
+          [
+            "Каковы сроки анализа воды?",
+            "Срок зависит от выбранных показателей и загрузки лаборатории. Укажите нужные показатели, количество проб воды и желаемую дату при запросе коммерческого предложения. Лаборатория подтвердит срок для вашего заказа."
           ]
         ]
       },
@@ -4815,6 +4843,34 @@
           [
             "ABA/NAG программасы үчүн эмне керек?",
             "Материалды, кислоталык дренажды баалоонун тапшырмасын жана үлгүнүн жеткиликтүү көлөмүн сүрөттөңүз. Программа жана даярдоо иш башталганга чейин макулдашылат."
+          ],
+          [
+            "Сууну кантип талдайсыздар?",
+            "Адегенде кайсы көрсөткүчтөр керек экенин тактайбыз. Жер үстүндөгү жана жер астындагы суунун pH көрсөткүчүн, ылайлуулугун жана электр өткөрүмдүүлүгүн өлчөөгө болот. Эриген металлдарды аныктоо үчүн үлгүнү чыпкалап, ICP-AES ыкмасы менен талдайбыз. Металлдардын өтө аз өлчөмүн аныктоодо ICP-MS колдонобуз. Үлгү алардан мурда суунун булагын жана керектүү көрсөткүчтөрдү билдирсеңиз, лаборатория идишти, үлгүнүн көлөмүн жана жеткирүү шарттарын сиз менен макулдашат."
+          ],
+          [
+            "SAEL айлана-чөйрөнүн кандай үлгүлөрүн талдайт?",
+            "SAEL сууну, топуракты жана чыпкага чогулган чаңды изилдейт. Сууда иондорду жана металлдарды, топуракта pH көрсөткүчүн жана металлдардын өлчөмүн, чыпкада болсо топтолгон чаңдын массасын аныктоого болот. Ыкманы тандоо үчүн кандай үлгү тапшырарыңызды жана эмнени аныктоо керектигин айтыңыз."
+          ],
+          [
+            "Топуракты кантип талдайсыздар?",
+            "Топурактын pH көрсөткүчүн жана катион алмашуу сыйымдуулугун, ошондой эле азот кошулмаларынын же металлдардын өлчөмүн аныктоого болот. Бир нече металлды аныктоо үчүн ICP-AES ыкмасын колдонобуз. Лаборатория үлгүнүн массасын, даярдоо жана таңгактоо шарттарын такташы үчүн керектүү көрсөткүчтөрдү жана үлгү алынган жерди көрсөтүңүз."
+          ],
+          [
+            "Чыпкадагы чаңды кантип талдайсыздар?",
+            "Чыпкага топтолгон чаңдын массасын таразага тартып аныктайбыз. Курамындагы коргошунду, күмүштү же кремний диоксидин аныктоого да өзүнчө буйрутма берсеңиз болот. Кайсы көрсөткүч керек экенин айтыңыз жана жөнөтөрдөн мурда чыпканын түрүн, аны кантип таңгактоону лаборатория менен макулдашыңыз."
+          ],
+          [
+            "Суунун анализинин жыйынтыгын кантип алам?",
+            "Лаборатория макулдашылган көрсөткүчтөр боюнча отчёт даярдап, анда колдонулган талдоо ыкмасын көрсөтөт. Жыйынтык сиз менен буйрутма берүүдө макулдашылган жол менен жөнөтүлөт. Отчёт белгилүү бир форматта керек болсо, аны өтүнмөдө көрсөтүңүз."
+          ],
+          [
+            "Канча суу керек жана үлгүнү кантип жеткирүү керек?",
+            "Үлгүнүн көлөмү, идиш жана жеткирүү шарттары керектүү көрсөткүчтөргө жараша болот. Үлгү алардан мурда суунун булагын жана эмнени аныктоо керектигин лабораторияга айтыңыз. Адис канча суу керектигин, консервация талап кылынарын жана үлгүнү качан жеткирүү зарыл экенин тактайт."
+          ],
+          [
+            "Суунун анализи канча убакытка созулат?",
+            "Мөөнөт тандалган көрсөткүчтөргө жана лабораториянын иш жүгүнө жараша болот. Коммерциялык сунуш сураганда кайсы көрсөткүчтөр керектигин, суу үлгүлөрүнүн санын жана жыйынтыкты качан алгыңыз келерин көрсөтүңүз. Лаборатория буйрутмаңыздын мөөнөтүн тактап берет."
           ]
         ]
       },
@@ -4893,6 +4949,34 @@
           [
             "What is needed for an ABA/NAG program?",
             "Describe the material, ARD assessment objective and available sample quantity. Program and preparation are agreed before work starts."
+          ],
+          [
+            "How do you test water?",
+            "We first agree on the parameters you need. For surface water and groundwater, we can measure pH, turbidity and electrical conductivity. To determine dissolved metals, we filter the sample and use ICP-AES, or ICP-MS for trace concentrations. Before collecting a sample, tell us the water source and the parameters of interest so we can confirm the container, sample volume and delivery conditions."
+          ],
+          [
+            "Which environmental samples does SAEL test?",
+            "SAEL tests water, soil and dust collected on filters. We can measure ions and metals in water, pH and metals in soil, and the mass of dust deposited on a filter. Which material do you plan to submit, and what do you need to measure?"
+          ],
+          [
+            "How do you test soil?",
+            "We can measure soil pH, cation exchange capacity, nitrogen compounds or metals. We use ICP-AES for multi-element metals analysis. Tell the laboratory which parameters you need and where you collected the sample so we can agree on the mass, preparation and packaging."
+          ],
+          [
+            "How do you analyse dust on filters?",
+            "We determine the mass of dust deposited on a filter by weighing it. You can also request separate measurements of lead, silver or silicon dioxide. Tell us which measurement you need and confirm the filter type and packaging with the laboratory before shipping."
+          ],
+          [
+            "How do I get my water test results?",
+            "The laboratory prepares a report on the agreed parameters and identifies the analytical scheme used. We deliver the results by the method agreed when you place your order. If you need a particular report format, specify it in your request."
+          ],
+          [
+            "How much water should I send and how do I deliver the sample?",
+            "The volume, container and delivery conditions depend on what you want to measure. Before sampling, tell the laboratory the water source and the parameters of interest. A specialist can then confirm the volume needed, whether preservation is required and how soon the sample must arrive."
+          ],
+          [
+            "How long does a water test take?",
+            "Turnaround depends on the parameters requested and the laboratory’s workload. When requesting a quotation, give the parameters, the number of water samples and the date by which you need the results. The laboratory will confirm the turnaround for your order."
           ]
         ]
       }

@@ -57,3 +57,58 @@ test("invalid daily-limit configuration falls back to a finite safe quota",async
  const answer=createAnswerer({root:__dirname,fetch:()=>assert.fail("Invalid config must not bypass quota")});const result=await answer({text:"Адрес лаборатории",locale:"ru",content:seed});assert.equal(result.reason,"daily_limit");
 });
 
+test("water analysis answers cite the environmental service in English and Kyrgyz", async () => {
+ const answer = createAnswerer({root: __dirname, fetch: null});
+ for (const [locale, question, word] of [
+  ["en", "How do you test water?", /water/i],
+  ["kg", "Сууну кантип текшересиздер?", /суу/iu],
+ ]) {
+  const reply = await answer({text: question, locale, content: seed});
+  assert.match(reply.text, word);
+  assert.match(reply.text, /ICP-|хроматограф|chromatograph/iu);
+  assert.match(reply.sources[0]?.url || "", /environment/, question);
+  assert.doesNotMatch(reply.text, /Zetium|флотаци|flotation|shipment/iu);
+ }
+});
+
+test("soil, filter dust, ore inspection and water purification remain distinct", async () => {
+ const answer = createAnswerer({root: __dirname, fetch: null});
+ for (const [question, source, included, excluded] of [
+  ["Принимаете ли почву на анализ?", /environment/, /почв/iu, /отгрузк|флотаци/iu],
+  ["Как исследуют пыль на фильтрах?", /environment/, /фильтр/iu, /отгрузк|флотаци/iu],
+  ["Как проводится инспекция при отгрузке руды?", /inspection/, /контрол.{0,8} партии|отгрузк|при[её]мк/iu, /пыл[ьи]|Merck|сточн/iu],
+  ["Для чего нужна система очистки воды Merck Millipore?", /equipment/, /реагент|раствор/iu, /отгрузк|Zetium/iu],
+  ["Что такое Zetium Minerals?", /equipment/, /WD\s?XRF|рентгенофлуоресцент/iu, /Millipore|пыл[ьи]/iu]
+ ]) {
+  const reply = await answer({text: question, locale: "ru", content: seed});
+  assert.match(reply.sources[0]?.url || "", source, question);
+  assert.match(reply.text, included, question);
+  assert.doesNotMatch(reply.text, excluded, question);
+ }
+});
+
+test("a specific unpublished water detection limit is referred to a specialist", async () => {
+ const answer = createAnswerer({root: __dirname, fetch: null});
+ const reply = await answer({text: "Какой точный предел обнаружения микропластика в воде?", locale: "ru", content: seed});
+ assert.equal(reply.needsHuman, true);
+ assert.match(reply.text, /уточн|соглас|специалист|не опубликован/iu);
+ assert.doesNotMatch(reply.text, /USD|отгрузк|флотаци|\d\s*(?:мг|мкг|частиц)/iu);
+});
+
+test("a water matrix alone cannot confirm an unlisted analysis", async () => {
+ const answer = createAnswerer({root: __dirname, fetch: null});
+ const reply = await answer({text: "Анализ микропластика в воде", locale: "ru", content: seed});
+ assert.equal(reply.needsHuman, true);
+ assert.match(reply.text, /уточн|соглас|провер|специалист|нет достаточ/iu);
+ assert.doesNotMatch(reply.text, /отгрузк|флотаци|анализируем микропластик|определяем микропластик|USD/iu);
+});
+
+test("asking how to receive results returns the published delivery procedure", async () => {
+ const answer = createAnswerer({root: __dirname, fetch: null});
+ const reply = await answer({text: "Как получить результаты?", locale: "ru", content: seed});
+ assert.match(reply.text, /способ/iu);
+ assert.match(reply.text, /соглас/iu);
+ assert.doesNotMatch(reply.text, /срочн|загрузк.{0,10} лаборатор/iu);
+ assert(reply.sources.length);
+});
+
