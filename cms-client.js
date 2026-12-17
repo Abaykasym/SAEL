@@ -330,12 +330,15 @@
       const extra = element("section", "cms-page-extra cms-section"); const wrap = element("div", "wrap"); wrap.append(blocksNode(page.blocks, locale)); extra.append(wrap); main.append(extra);
     }
   }
+  const stockNames = {
+    "Анализаторы LECO": { kg: "LECO анализаторлору", en: "LECO analyzers" },
+    "Спектрофотометры": { kg: "Спектрофотометрлер", en: "Spectrophotometers" },
+    "Лабораторные весы": { kg: "Лабораториялык таразалар", en: "Laboratory balances" },
+    "Электронные весы": { kg: "Электрондук таразалар", en: "Electronic balances" }
+  };
+  const equipmentName = (value, locale) => stockNames[value]?.[locale] || value || "";
+  window.saelEquipmentName = equipmentName;
   function renderEquipment(items, locale) {
-    const stockNames = {
-      "Спектрофотометры": { kg: "Спектрофотометрлер", en: "Spectrophotometers" },
-      "Лабораторные весы": { kg: "Лабораториялык таразалар", en: "Laboratory balances" },
-      "Электронные весы": { kg: "Электрондук таразалар", en: "Electronic balances" }
-    };
     for (const container of document.querySelectorAll(".equipment-grid, .about-equipment-grid")) {
       const home = container.classList.contains("equipment-grid");
       const cards = document.createDocumentFragment();
@@ -345,15 +348,16 @@
         if (featured) card.classList.add("equipment-featured");
         const copy = element("div", "equipment-copy");
         if (item.type && item.type !== item.model) copy.append(element("span", "equip-index", item.type));
-        copy.append(element("h3", "", stockNames[item.model]?.[locale] || item.model || ""));
-        if (item.manufacturer) copy.append(element("p", "", stockNames[item.manufacturer]?.[locale] || item.manufacturer));
+        const name = equipmentName(item.model, locale);
+        copy.append(element("h3", "", name));
+        if (item.manufacturer && item.type !== item.manufacturer) copy.append(element("p", "", equipmentName(item.manufacturer, locale)));
         if (home) copy.append(element("div", "equip-rule"));
         copy.append(element(home ? "span" : "small", home ? "equip-purpose" : "", localeText(item.description, locale)));
         card.append(copy);
         const src = safeUrl(item.image, true);
         if (src) {
           const image = element("img", "equipment-photo");
-          image.alt = [item.type !== item.model && item.type, stockNames[item.model]?.[locale] || item.model].filter(Boolean).join(" · ");
+          image.alt = [item.type !== item.model && item.type, name].filter(Boolean).join(" · ");
           image.loading = "lazy";
           image.decoding = "async";
           if (src === "assets/source-sael/photos/zetium-minerals.webp") {

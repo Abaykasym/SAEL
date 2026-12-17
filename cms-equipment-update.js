@@ -1,7 +1,7 @@
 "use strict";
 
 const legacy = require("./cms-equipment-legacy.json");
-const EQUIPMENT_REVISION = 3;
+const EQUIPMENT_REVISION = 4;
 const additions = ["equipment-zetium", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson"];
 const normalize = value => String(value || "").toLowerCase().replace(/[\s.·‐‑–—-]+/g, "");
 const retiredModels = new Set(["optima5300dv", "elandrce", "aanalyst400"]);
@@ -79,6 +79,20 @@ const formerCatalogueLinks = new Set([
   "https://www.sigmaaldrich.com/US/en/products/water-purification"
 ]);
 
+// Only replace the original SAEL images. Editors may already have uploaded alternatives.
+const previousImages = {
+  "equipment-gc-ms": "gc-ms-perkinelmer",
+  "equipment-flotation": "outotec",
+  "equipment-4": "agilent-7800",
+  "equipment-7": "leco-lab",
+  "equipment-10": "balance"
+};
+const previousLecoCaption = {
+  ru: "Зал анализаторов LECO в SAEL",
+  kg: "SAEL лабораториясындагы LECO анализаторлор залы",
+  en: "LECO instrument room at SAEL"
+};
+
 function updateEquipmentCatalog(content, seed, previousRevision = 0) {
   if (previousRevision < 1) installInitialCatalog(content, seed);
   if (previousRevision < 2) {
@@ -88,14 +102,25 @@ function updateEquipmentCatalog(content, seed, previousRevision = 0) {
       if (item.id === "equipment-millipore" && newPhoto && !item.image) item.image = newPhoto;
     }
   }
-  if (previousRevision < 3) {
+  if (previousRevision < 4) {
     const defaults = new Map(seed.equipment.map(row => [row.id, row]));
     for (const item of content.equipment) {
       const row = defaults.get(item.id);
-      if (!row?.image || item.image || normalize(row.model) !== normalize(item.model)
-        || normalize(row.manufacturer) !== normalize(item.manufacturer)) continue;
+      if (!row?.image || normalize(row.manufacturer) !== normalize(item.manufacturer)) continue;
+      const leco = item.id === "equipment-7";
+      const oldLecoName = leco && normalize(item.model) === "dl144";
+      if (!oldLecoName && normalize(row.model) !== normalize(item.model)) continue;
+      const oldPhoto = previousImages[item.id];
+      const replaceOriginal = oldPhoto && item.image?.replace(/^\//, "") === "assets/equipment/" + oldPhoto + ".webp";
+      if (oldLecoName) item.model = row.model;
+      if (!replaceOriginal && (item.image || previousRevision >= 3)) continue;
       item.image = row.image;
       if (row.caption && !item.caption) item.caption = structuredClone(row.caption);
+      if (leco && row.caption) {
+        for (const [lang, caption] of Object.entries(previousLecoCaption)) {
+          updateDefault(item.caption, lang, caption, row.caption[lang]);
+        }
+      }
     }
   }
 }

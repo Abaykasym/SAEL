@@ -52,6 +52,7 @@ function menuMarkup(items, lang, extra = "") {
 }
 function equipmentMarkup(items, lang, about = false) {
   const stockNames = {
+    "Анализаторы LECO": { kg: "LECO анализаторлору", en: "LECO analyzers" },
     "Спектрофотометры": { kg: "Спектрофотометрлер", en: "Spectrophotometers" },
     "Лабораторные весы": { kg: "Лабораториялык таразалар", en: "Laboratory balances" },
     "Электронные весы": { kg: "Электрондук таразалар", en: "Electronic balances" }
@@ -70,8 +71,8 @@ function equipmentMarkup(items, lang, about = false) {
       : [item.type !== item.model && text(item.type, lang), model].filter(Boolean).join(" · ");
     return '<article class="' + css + '"><div class="equipment-copy">'
       + (item.type && item.type !== item.model ? '<span class="equip-index">' + esc(text(item.type, lang)) + '</span>' : "")
-      + '<h3>' + esc(stockNames[item.model]?.[lang] || text(item.model, lang)) + '</h3>'
-      + (item.manufacturer ? '<p>' + esc(stockNames[item.manufacturer]?.[lang] || item.manufacturer) + '</p>' : "")
+      + '<h3>' + esc(model) + '</h3>'
+      + (item.manufacturer && item.type !== item.manufacturer ? '<p>' + esc(stockNames[item.manufacturer]?.[lang] || item.manufacturer) + '</p>' : "")
       + (about ? '<small>' + description + '</small>' : '<div class="equip-rule"></div><span class="equip-purpose">' + description + '</span>')
       + '</div>' + (photo ? '<img class="equipment-photo" src="' + esc(photo) + '" alt="' + esc(alt) + '"'
         + (photoDimensions[photo] || "")

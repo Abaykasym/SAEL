@@ -167,7 +167,7 @@ const equipmentCatalog = [
       "en": "The gas chromatograph with a mass spectrometric detector is used to analyse environmental samples."
     },
     "showOnHome": true,
-    "image": "assets/equipment/gc-ms-perkinelmer.webp"
+    "image": "assets/equipment/perkinelmer-clarus.webp"
   },
   {
     "id": "equipment-millipore",
@@ -193,7 +193,7 @@ const equipmentCatalog = [
       "en": "Outotec and Denver laboratory flotation machines are used to test ore amenability to flotation and produce flotation concentrates."
     },
     "showOnHome": true,
-    "image": "assets/equipment/outotec.webp"
+    "image": "assets/equipment/outotec-labcell.webp"
   },
   {
     "id": "equipment-knelson",
@@ -232,7 +232,12 @@ const equipmentCatalog = [
       "en": "Trace element analysis"
     },
     "showOnHome": true,
-    "image": "assets/equipment/agilent-7800.webp"
+    "image": "assets/equipment/product-agilent-7800.webp",
+    "caption": {
+      "ru": "Фото Agilent Technologies",
+      "kg": "Сүрөт Agilent Technologies компаниясынан",
+      "en": "Photo by Agilent Technologies"
+    }
   },
   {
     "id": "equipment-6",
@@ -250,7 +255,7 @@ const equipmentCatalog = [
   {
     "id": "equipment-7",
     "type": "LECO",
-    "model": "DL144",
+    "model": "Анализаторы LECO",
     "manufacturer": "LECO",
     "description": {
       "ru": "Лабораторный анализ",
@@ -258,11 +263,11 @@ const equipmentCatalog = [
       "en": "Laboratory analysis"
     },
     "showOnHome": false,
-    "image": "assets/equipment/leco-lab.webp",
+    "image": "assets/equipment/product-leco-sc144dr.webp",
     "caption": {
-      "ru": "Зал анализаторов LECO в SAEL",
-      "kg": "SAEL лабораториясындагы LECO анализаторлор залы",
-      "en": "LECO instrument room at SAEL"
+      "ru": "На фото — SC-144DR · Фото LECO",
+      "kg": "Сүрөттө SC-144DR · Сүрөт LECO компаниясынан",
+      "en": "SC-144DR shown · Photo by LECO"
     }
   },
   {
@@ -312,7 +317,12 @@ const equipmentCatalog = [
       "en": "Sample weighing"
     },
     "showOnHome": false,
-    "image": "assets/equipment/balance.webp"
+    "image": "assets/equipment/product-mettler-ms204ts.webp",
+    "caption": {
+      "ru": "На фото — MS204TS · Фото METTLER TOLEDO",
+      "kg": "Сүрөттө MS204TS · Сүрөт METTLER TOLEDO компаниясынан",
+      "en": "MS204TS shown · Photo by METTLER TOLEDO"
+    }
   }
 ];
 
@@ -599,7 +609,11 @@ function renderSearchResults() {
  {name:t("nav.contacts"),desc:t("contact.address"),href:"index.html#contacts"}
  ],(content?.pages||[]).filter(p=>p.kind==="custom"&&p.status==="published").map(p=>({name:localized(p.title),desc:localized(p.description),href:"page.html?slug="+encodeURIComponent(p.slug)})),
  (content?.documents||[]).map(d=>({name:localized(d.title),desc:localized(d.caption),href:window.saelCmsSafeUrl?.(d.url)||"index.html#certificates"})),
- (content?.equipment||equipmentCatalog).filter(e=>e.status!=="draft"&&e.enabled!==false).map(e=>({name:e.model,desc:[e.type,e.manufacturer,localized(e.description)].filter(Boolean).join(" · "),href:"about.html#equipment"}))).filter(x=>!q||(x.name+" "+x.desc).toLowerCase().includes(q));
+ (content?.equipment||equipmentCatalog).filter(e=>e.status!=="draft"&&e.enabled!==false).map(e=>({
+   name:window.saelEquipmentName?.(e.model,locale)||e.model,
+   desc:[e.type,e.type!==e.manufacturer&&(window.saelEquipmentName?.(e.manufacturer,locale)||e.manufacturer),localized(e.description),localized(e.caption)].filter(Boolean).join(" · "),
+   href:"about.html#equipment"
+ }))).filter(x=>!q||(x.name+" "+x.desc).toLowerCase().includes(q));
  target.innerHTML=rows.length?rows.slice(0,12).map(x=>'<a class="search-result" href="'+escapeText(x.href)+'">'+escapeText(x.name)+'<span>'+escapeText(x.desc)+'</span></a>').join(""):'<p class="search-empty">'+t("search.empty")+'</p>';
 }
 const servicePageUi = {

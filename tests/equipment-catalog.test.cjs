@@ -83,7 +83,7 @@ test("revision one gains the Merck photo and retires catalogue links without rec
   await fs.writeFile(path.join(cms.dataDir, "content.json"), JSON.stringify({ schemaVersion: 1, revision: 15, equipmentRevision: 1, content: original }));
   const state = await cms.getContent();
   assert.equal(state.revision, 16);
-  assert.equal(state.equipmentRevision, 3);
+  assert.equal(state.equipmentRevision, 4);
   const expected = structuredClone(original);
   expected.equipment[1].image = merckPhoto;
   delete expected.equipment[1].url;
@@ -123,6 +123,36 @@ test("revision two gains missing photos only on matching equipment and keeps lat
   assert.equal(content.equipment[3].image, "");
 });
 
+test("revision three replaces five stock photographs, preserving custom images and captions", () => {
+  const original = structuredClone(seed);
+  const names = { "gc-ms": "gc-ms-perkinelmer", flotation: "outotec", 4: "agilent-7800", 7: "leco-lab", 10: "balance" };
+  const item = (catalog, id) => catalog.equipment.find(row => row.id === "equipment-" + id);
+  for (const [id, name] of Object.entries(names)) {
+    const row = item(original, id);
+    row.image = "assets/equipment/" + name + ".webp";
+    delete row.caption;
+  }
+  Object.assign(item(original, 7), { model: "DL144", caption: {
+    ru: "Зал анализаторов LECO в SAEL", kg: "SAEL лабораториясындагы LECO анализаторлор залы", en: "LECO instrument room at SAEL"
+  }});
+  const custom = structuredClone(original);
+  updateEquipmentCatalog(original, seed, 3);
+  assert.deepEqual(original.equipment, seed.equipment);
+  item(custom, 7).caption.en = "Custom caption";
+  item(custom, 10).image = "/uploads/balance.webp";
+  item(custom, 4).model = "Replacement instrument";
+  item(custom, "flotation").image = "";
+  updateEquipmentCatalog(custom, seed, 3);
+  assert.equal(item(custom, 7).caption.en, "Custom caption");
+  assert.equal(item(custom, 7).caption.ru, item(seed, 7).caption.ru);
+  assert.equal(item(custom, 10).image, "/uploads/balance.webp");
+  assert.equal(item(custom, 4).image, "assets/equipment/agilent-7800.webp");
+  assert.equal(item(custom, "flotation").image, "");
+  const saved = structuredClone(custom);
+  updateEquipmentCatalog(custom, seed, 4);
+  assert.deepEqual(custom, saved);
+});
+
 test("home and inventory show the instrument photos without catalogue links in every language", async () => {
   const content = structuredClone(seed);
   content.equipment.find(row => row.id === "equipment-millipore").url = oldMerckCatalog;
@@ -146,6 +176,18 @@ test("home and inventory show the instrument photos without catalogue links in e
       const images = [...html.matchAll(/class="equipment-photo" src="([^"]+)" alt="[^"]+"/g)].map(match => match[1]);
       assert.equal(images.length, id === "home" ? 7 : 12);
       assert.equal(new Set(images).size, images.length);
+      for (const name of ["perkinelmer-clarus", "outotec-labcell", "product-agilent-7800"]) {
+        assert(images.includes("/assets/equipment/" + name + ".webp"));
+      }
+      if (id === "about") {
+        assert(images.includes("/assets/equipment/product-leco-sc144dr.webp"));
+        assert(images.includes("/assets/equipment/product-mettler-ms204ts.webp"));
+        const label = { ru: "Анализаторы LECO", kg: "LECO анализаторлору", en: "LECO analyzers" }[lang];
+        assert(html.includes("<h3>" + label + "</h3>"));
+        assert.match(html, /class="equipment-caption">[^<]*SC-144DR/);
+        assert.match(html, /class="equipment-caption">[^<]*MS204TS/);
+        assert.doesNotMatch(html, /DL144/);
+      }
       for (const image of images) {
         const file = path.join(__dirname, "..", image);
         const bytes = await fs.readFile(file).catch(() => fs.readFile(path.join(__dirname, "..", "public", image)));

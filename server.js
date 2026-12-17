@@ -86,7 +86,8 @@ const PUBLIC_FILES = new Map([
   ["/assets/source-sael/photos/merck-millipore.webp", ["assets/source-sael/photos/merck-millipore.webp", "image/webp"]],
   ...[
     "gc-ms-perkinelmer", "outotec", "knelson", "agilent-icp-oes", "agilent-7800",
-    "agilent-240aa", "leco-lab", "product-dionex-ics-1000", "product-hach", "balance"
+    "agilent-240aa", "leco-lab", "product-dionex-ics-1000", "product-hach", "balance",
+    "perkinelmer-clarus", "outotec-labcell", "product-agilent-7800", "product-leco-sc144dr", "product-mettler-ms204ts"
   ].map(name => ["/assets/equipment/" + name + ".webp", ["assets/equipment/" + name + ".webp", "image/webp"]]),
   ["/assets/source-sael/photos/metallurgy.jpg", ["assets/source-sael/photos/metallurgy.jpg", "image/jpeg"]],
   ["/assets/source-sael/photos/environment.jpg", ["assets/source-sael/photos/environment.jpg", "image/jpeg"]],
