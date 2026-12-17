@@ -151,6 +151,61 @@
   .quote-inbox-entry > span:last-child { display: flex; align-items: center; flex-wrap: wrap; }
 }
 .admin-user-name small { display: block; color: var(--muted); }
+.assistant-tabs { flex-wrap: wrap; column-gap: 18px; row-gap: 0; }
+.assistant-tabs button:not(.active) { color: #535e68; }
+.assistant-digest { margin-bottom: 16px; }
+.assistant-digest summary, .history-entry summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  list-style: none;
+  cursor: pointer;
+}
+.assistant-digest summary::-webkit-details-marker, .history-entry summary::-webkit-details-marker { display: none; }
+.assistant-digest summary::after, .history-entry summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  margin: 0 4px 4px;
+}
+.assistant-digest details[open] summary::after, .history-entry[open] summary::after { transform: rotate(225deg); margin-block: 4px 0; }
+.assistant-digest summary strong { font-size: 16px; }
+.assistant-digest .digest-edit { color: var(--red); margin-left: auto; font-weight: 600; }
+.assistant-digest > p { margin: 8px 0 0; font-size: 13px; }
+.assistant-digest .digest-enabled { display: flex; gap: 9px; align-items: center; }
+.assistant-digest .digest-enabled input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--red); }
+.assistant-digest textarea { max-width: 36rem; }
+.assistant-digest form { border-top: 1px solid var(--line); padding-top: 15px; }
+.assistant-digest form [role="status"] { margin-top: 10px; }
+#assistant-history-results { scroll-margin-top: 110px; }
+.history-entry { border-top: 1px solid var(--line); scroll-margin-top: 110px; }
+.history-entry summary { padding: 15px 0; flex-wrap: nowrap; }
+.history-entry summary:hover strong, .history-entry[open] summary strong { color: var(--red); }
+.history-subject { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.history-subject strong { display: block; }
+.history-subject small { color: #535e68; font-size: 13px; }
+.history-thread { padding: 16px; background: var(--paper); border-radius: 6px; margin-bottom: 15px; overflow-wrap: anywhere; }
+.history-thread .operator-message { padding: 12px 15px; margin: 8px 0; background: white; border-left: 3px solid var(--gold); }
+.history-thread .operator-message-user { border-color: var(--red); }
+.history-thread .operator-message-staff { border-color: var(--success); }
+.history-thread .operator-message-system { border-color: var(--muted); color: #535e68; }
+.history-thread .operator-message-meta, .history-thread .operator-message-sources { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.history-thread .operator-message-meta time { font-size: 13px; color: #535e68; }
+.history-thread .operator-message p { margin: 5px 0 0; white-space: pre-wrap; }
+.history-thread .operator-message-sources { margin-top: 8px; font-size: 13px; }
+@media (max-width: 720px) {
+  .assistant-digest summary, .history-entry summary { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; }
+  .assistant-digest summary::after, .history-entry summary::after { grid-column: 2; grid-row: 1; }
+  .assistant-digest summary > *, .history-entry summary > * { grid-column: 1; justify-self: start; }
+  .assistant-digest .digest-edit { margin-left: 0; }
+  .assistant-digest textarea { font-size: 16px; }
+  .history-thread { padding: 8px; }
+  .history-thread .operator-message { padding: 10px; }
+}
 .admin-user-details { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 #account-name { overflow-wrap: anywhere; }
 @media (max-width: 580px) {

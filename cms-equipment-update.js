@@ -1,7 +1,7 @@
 "use strict";
 
 const legacy = require("./cms-equipment-legacy.json");
-const EQUIPMENT_REVISION = 2;
+const EQUIPMENT_REVISION = 3;
 const additions = ["equipment-zetium", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson"];
 const normalize = value => String(value || "").toLowerCase().replace(/[\s.·‐‑–—-]+/g, "");
 const retiredModels = new Set(["optima5300dv", "elandrce", "aanalyst400"]);
@@ -86,6 +86,16 @@ function updateEquipmentCatalog(content, seed, previousRevision = 0) {
     for (const item of content.equipment) {
       if (formerCatalogueLinks.has(item.url)) delete item.url;
       if (item.id === "equipment-millipore" && newPhoto && !item.image) item.image = newPhoto;
+    }
+  }
+  if (previousRevision < 3) {
+    const defaults = new Map(seed.equipment.map(row => [row.id, row]));
+    for (const item of content.equipment) {
+      const row = defaults.get(item.id);
+      if (!row?.image || item.image || normalize(row.model) !== normalize(item.model)
+        || normalize(row.manufacturer) !== normalize(item.manufacturer)) continue;
+      item.image = row.image;
+      if (row.caption && !item.caption) item.caption = structuredClone(row.caption);
     }
   }
 }

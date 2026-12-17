@@ -13,6 +13,7 @@ const { defaultAssistant } = require("./assistant-config");
 const { siteImagePath } = require("./site-assets");
 const { updateEquipmentCatalog, EQUIPMENT_REVISION } = require("./cms-equipment-update");
 const { installEnvironmentalFaqs } = require("./assistant-environment");
+const { updateTurnaroundFaqs } = require("./cms-turnaround-update");
 const { handleSupportPrices } = require("./support-prices");
 
 const COOKIE = "sael_cms_session";
@@ -370,14 +371,17 @@ function createCms(options) {
     });
   }
   function seedContent() { return typeof options.seed === "function" ? options.seed() : options.seed; }
-  function seedEnvelope() { const content = clone(seedContent()); validateContent(content); return { schemaVersion: 1, equipmentRevision: EQUIPMENT_REVISION, environmentFaqRevision: 1, revision: 1, updatedAt: new Date().toISOString(), content }; }
+  function seedEnvelope() { const content = clone(seedContent()); validateContent(content); return { schemaVersion: 1, equipmentRevision: EQUIPMENT_REVISION, environmentFaqRevision: 1, turnaroundFaqRevision: 1, revision: 1, updatedAt: new Date().toISOString(), content }; }
   function needsEquipmentUpdate(state) {
     return !(state.equipmentRevision >= EQUIPMENT_REVISION) && seedContent()?.equipment?.some(item => item.id === "equipment-zetium");
   }
   function needsEnvironmentFaqs(state) {
     return !(state.environmentFaqRevision >= 1) && !!seedContent()?.serviceContent?.environment;
   }
-  function needsUpdate(state) { return needsEquipmentUpdate(state) || needsEnvironmentFaqs(state); }
+  function needsTurnaroundFaqs(state) {
+    return !(state.turnaroundFaqRevision >= 1) && !!seedContent()?.faqs;
+  }
+  function needsUpdate(state) { return needsEquipmentUpdate(state) || needsEnvironmentFaqs(state) || needsTurnaroundFaqs(state); }
   function migratedContent(state) {
     const next = { ...state, content: clone(state.content) };
     if (needsEquipmentUpdate(state)) {
@@ -387,6 +391,10 @@ function createCms(options) {
     if (needsEnvironmentFaqs(state)) {
       installEnvironmentalFaqs(next.content, seedContent());
       next.environmentFaqRevision = 1;
+    }
+    if (needsTurnaroundFaqs(state)) {
+      updateTurnaroundFaqs(next.content, seedContent());
+      next.turnaroundFaqRevision = 1;
     }
     return next;
   }
@@ -404,7 +412,7 @@ function createCms(options) {
         updated.updatedAt = new Date().toISOString();
         await backup(previous);
         await atomic(files.content, updated);
-        await audit("system", "content_updated", { revision: updated.revision, equipmentUpdated: needsEquipmentUpdate(previous), environmentFaqsUpdated: needsEnvironmentFaqs(previous) });
+        await audit("system", "content_updated", { revision: updated.revision, equipmentUpdated: needsEquipmentUpdate(previous), environmentFaqsUpdated: needsEnvironmentFaqs(previous), turnaroundFaqsUpdated: needsTurnaroundFaqs(previous) });
         return updated;
       });
     }

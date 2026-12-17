@@ -83,7 +83,7 @@ test("revision one gains the Merck photo and retires catalogue links without rec
   await fs.writeFile(path.join(cms.dataDir, "content.json"), JSON.stringify({ schemaVersion: 1, revision: 15, equipmentRevision: 1, content: original }));
   const state = await cms.getContent();
   assert.equal(state.revision, 16);
-  assert.equal(state.equipmentRevision, 2);
+  assert.equal(state.equipmentRevision, 3);
   const expected = structuredClone(original);
   expected.equipment[1].image = merckPhoto;
   delete expected.equipment[1].url;
@@ -106,6 +106,23 @@ test("revision one gains the Merck photo and retires catalogue links without rec
   assert.deepEqual(custom.equipment, []);
 });
 
+test("revision two gains missing photos only on matching equipment and keeps later edits", () => {
+  const content = structuredClone(seed);
+  content.equipment = content.equipment.slice(3);
+  for (const row of content.equipment) delete row.image;
+  content.equipment[0].image = "uploads/custom.webp";
+  content.equipment[1].model = "Replaced";
+  content.equipment[2].manufacturer = "Other";
+  updateEquipmentCatalog(content, seed, 2);
+  assert.equal(content.equipment.length, 9);
+  assert.equal(content.equipment[0].image, "uploads/custom.webp");
+  assert(!content.equipment[1].image && !content.equipment[2].image);
+  assert(content.equipment.slice(3).every(row => row.image));
+  content.equipment[3].image = "";
+  updateEquipmentCatalog(content, seed, 3);
+  assert.equal(content.equipment[3].image, "");
+});
+
 test("home and inventory show the instrument photos without catalogue links in every language", async () => {
   const content = structuredClone(seed);
   content.equipment.find(row => row.id === "equipment-millipore").url = oldMerckCatalog;
@@ -125,7 +142,15 @@ test("home and inventory show the instrument photos without catalogue links in e
       assert.match(html, /Merck Millipore/);
       assert.match(html, /Outotec · Denver/);
       assert.match(html, /Knelson/);
-      assert.match(html, /class="equipment-photo" src="\/assets\/source-sael\/photos\/merck-millipore\.webp" alt="" width="1447" height="1087"/);
+      assert.match(html, /class="equipment-photo" src="\/assets\/source-sael\/photos\/merck-millipore\.webp" alt="H₂O · Merck Millipore" width="1447" height="1087"/);
+      const images = [...html.matchAll(/class="equipment-photo" src="([^"]+)" alt="[^"]+"/g)].map(match => match[1]);
+      assert.equal(images.length, id === "home" ? 7 : 12);
+      assert.equal(new Set(images).size, images.length);
+      for (const image of images) {
+        const file = path.join(__dirname, "..", image);
+        const bytes = await fs.readFile(file).catch(() => fs.readFile(path.join(__dirname, "..", "public", image)));
+        assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+      }
       assert.doesNotMatch(html, /equipment-product-link|sigmaaldrich\.com|malvernpanalytical\.com/);
       assert.doesNotMatch(html, /Optima 5300|ELAN DRC|AAnalyst 400/);
       assert.ok(html.includes(seed.equipment[0].description[lang]));

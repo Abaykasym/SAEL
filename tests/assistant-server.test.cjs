@@ -54,6 +54,177 @@ test("visitor chat answers the two reported environmental questions from the rel
   }
 });
 
+test("admin history includes retained assistant chats and searches messages by Bishkek day", async t => {
+  const f = await fixture(t);
+  const path = "/api/admin/assistant/history";
+  const settings = "/api/admin/assistant/digest";
+  const get = (url, headers = f.admin) => f.request(url, "GET", undefined, headers);
+  await f.create(); // Greeting only.
+  f.setTime("2026-11-09T17:59:55Z");
+  const chat = await f.create();
+  const base = "/api/assistant/conversations/" + chat.id;
+  await f.request(base + "/messages", "POST", {text:"Флотация руды"}, chat.headers);
+  f.advance(10000);
+  await f.request(base + "/messages", "POST", {text:"А сроки?"}, chat.headers);
+  await f.request(base + "/handoff", "POST", {consent:true, name:"Тест", email:"test@example.org"}, chat.headers);
+  await f.request(base + "/close", "POST", {}, chat.headers);
+  await f.request("/api/assistant/conversations", "POST", {intent:"specialist",consent:true, name:"Тест",
+    email:"direct@example.org",text:"Оператору"});
+  const second = await f.create("kg");
+  await f.request("/api/assistant/conversations/" + second.id + "/messages", "POST", {text:"Суу"}, second.headers);
+  const history = await f.request(path, "GET", undefined, f.admin, f.restart());
+  assert.equal(history.status, 200);
+  assert.equal(history.json.total, 2);
+  const closed = history.json.conversations.find(item => item.id === chat.id);
+  assert.equal(closed.firstQuestion, "Флотация руды");
+  assert.equal(closed.status, "closed");
+  assert(closed.requestedAt);
+  assert(!history.text.includes("test@example.org"));
+  assert(!history.text.includes(chat.token));
+  assert.equal((await get(path + "?date=2026-11-09&q=СРОКИ")).json.total, 0);
+  assert.equal((await get(path + "?date=2026-11-10&q=СРОКИ")).json.total, 1);
+  assert.equal((await get(path + "?q=НА%20ОСНОВЕ%20ЗНАНИЙ")).json.total, 2);
+  assert.equal((await get(path + "?date=2026-02-30")).status, 400);
+  assert.equal((await get(path + "?page=-1")).status, 400);
+  for (const url of [path, settings]) {
+    assert.equal((await get(url, {})).status, 401);
+    assert.equal((await get(url, {...f.admin, "x-staff-role":"assistant_manager"})).status, 403);
+    assert.equal((await get(url.replace("/admin/", "/support/"), {...f.admin, "x-staff-role":"support"})).status, 403);
+  }
+  f.advance(32 * 86400000);
+  assert.equal((await get(path)).json.total, 0);
+});
+
+test("a dated initial archive sends yesterday only once to each configured recipient", async t => {
+  const messages = [];
+  const f = await fixture(t, { digestScheduled: true, sendDigest: async message => { messages.push(message); return true; } });
+  const recipients = ["first@example.test", "second@example.test"];
+  await fs.writeFile(path.join(f.options.root, "assistant-digest.local.json"), JSON.stringify({ recipients, initialArchiveDate: "2026-11-08" }));
+  await f.assistant.runDailyDigest();
+  await f.restart().runDailyDigest();
+  assert.deepEqual(messages.map(item => item.to), recipients);
+  for (const message of messages) assert.equal(message.attachments[0].filename, "SAEL-dialogues-2026-11-08.zip");
+});
+
+test("private digest settings require admin, CSRF, distinct mailboxes and a current version", async t => {
+  const f = await fixture(t);
+  const url = "/api/admin/assistant/digest";
+  const before = (await f.request(url, "GET", undefined, f.admin)).json;
+  const input = {enabled:true, recipients:["first@example.org","second@example.org"],version:before.version};
+  const post = (fields, headers = f.admin) => f.request(url, "POST", fields, headers);
+  assert.equal((await post(input, {authorization:f.admin.authorization})).status, 403);
+  assert.equal((await post(input, {...f.admin, "x-staff-role":"assistant_manager"})).status, 403);
+  for (const recipients of [[],["a@b"],["x@example.org\r\nBcc: other@example.org"],["a@test.org","A@test.org"]]) {
+    assert.equal((await post({...input,recipients})).status, 400);
+  }
+  const updated = await post(input);
+  assert.equal(updated.status, 200);
+  assert.notEqual(before.version, updated.json.version);
+  assert.equal((await post(input)).status, 409);
+  assert.deepEqual((await f.request(url, "GET", undefined, f.admin, f.restart())).json.recipients, input.recipients);
+  assert(!(await f.request("/api/assistant/config")).text.includes(input.recipients[0]));
+  const audit = await fs.readFile(path.join(f.assistant.dataDir,"audit.jsonl"),"utf8");
+  assert(audit.includes("digest_settings_updated"));
+  assert(!audit.includes(input.recipients[0]));
+});
+
+test("daily ZIP covers assistant and specialist messages exactly once across midnight, retries and restarts", async t => {
+  const {unzipSync, strFromU8} = require("fflate");
+  const mails = [];
+  const f = await fixture(t, {digestScheduled:true, sendDigest:async mail => {
+    mails.push(mail);
+    return mails.length !== 2;
+  }});
+  const url = "/api/admin/assistant/digest";
+  const config = async () => (await f.request(url, "GET", undefined, f.admin)).json;
+  const recipients = ["one@example.org","two@example.org"];
+  await f.request(url, "POST", {enabled:true,version:(await config()).version,recipients}, f.admin);
+  const question = "Сколько дней займёт мой заказ?";
+  const chat = await f.create();
+  const base = "/api/assistant/conversations/" + chat.id;
+  await f.request(base + "/messages", "POST", {text:question}, chat.headers);
+  await f.create("en");
+  const direct = await f.request("/api/assistant/conversations", "POST", { intent:"specialist", locale:"ru",
+    text:"Нужна помощь с доставкой", consent:true, name:"Тест", email:"hidden@example.org"});
+  const operator = "/api/admin/assistant/conversations/" + direct.json.id;
+  await f.request("/api/admin/assistant/presence", "POST", {online:true}, f.admin);
+  await f.request(operator + "/claim", "POST", {}, f.admin);
+  await f.request(operator + "/messages", "POST", {text:"Принято специалистом"}, f.admin);
+  f.setTime("2026-11-09T18:00:00Z");
+  await f.request(base + "/messages", "POST", {text:"Новый день"}, chat.headers);
+  f.advance(599999);
+  await f.assistant.runDailyDigest();
+  assert.equal(mails.length, 0);
+  f.advance(1);
+  await Promise.all([f.assistant.runDailyDigest(),f.restart().runDailyDigest()]);
+  assert.deepEqual(mails.map(mail=>mail.to), recipients);
+  const report = mail => {
+    const files = unzipSync(mail.attachments[0].content);
+    assert.equal(Object.keys(files).length, 1);
+    return strFromU8(Object.values(files)[0]);
+  };
+  assert.equal(mails[0].attachments[0].filename, "SAEL-dialogues-2026-11-09.zip");
+  const text = report(mails[0]);
+  for (const phrase of [question,"Ответ на основе знаний","Нужна помощь с доставкой","Принято специалистом","Диалогов за сутки — 2"]) {
+    assert(text.includes(phrase), phrase);
+  }
+  for (const phrase of ["Новый день","hidden@example.org",chat.token,"staff-1","browserSessions","tokenHash"]) {
+    assert(!text.includes(phrase), phrase);
+  }
+  assert.equal((await config()).lastRun.status, "partial");
+  await f.restart().runDailyDigest();
+  assert.equal(mails.length, 2);
+  f.advance(1800000);
+  await f.restart().runDailyDigest();
+  assert.equal(mails.length, 3);
+  assert.equal(mails[2].to,recipients[1]);
+  assert.equal(mails[1].messageId,mails[2].messageId);
+  assert.equal((await config()).lastRun.accepted, 2);
+  assert.equal((await config()).lastRun.status,"sent");
+  const changed = {version:(await config()).version, enabled:true, recipients:["third@example.org"]};
+  await f.request(url, "POST", changed, f.admin);
+  f.advance(2 * 86400000);
+  await f.restart().runDailyDigest();
+  assert.equal(mails.length, 5);
+  assert.equal(mails[3].to, changed.recipients[0]);
+  assert(report(mails[3]).includes("Новый день"));
+  assert(!report(mails[3]).includes(question));
+  assert(report(mails[4]).includes("Диалогов за сутки — 0"));
+  await f.request(url, "POST", {enabled:false,version:(await config()).version,recipients:[]}, f.admin);
+  f.advance(86400000);
+  await f.assistant.runDailyDigest();
+  assert.equal(mails.length, 5);
+});
+
+test("recipient changes stop pending retries and keep earlier archives out of newly added mailboxes", async t => {
+  const mails = [];
+  const f = await fixture(t, {sendDigest:async message => {
+    mails.push([message.to,message.attachments[0].filename]);
+    return message.to !== "former@example.org";
+  }});
+  const url = "/api/admin/assistant/digest";
+  async function updateList(recipients) {
+    const {version} = (await f.request(url,"GET",undefined,f.admin)).json;
+    const saved = await f.request(url,"POST",{enabled:true,version,recipients},f.admin);
+    assert.equal(saved.status,200);
+  }
+  await updateList(["current@example.org","former@example.org"]);
+  f.advance(86400000);
+  await f.assistant.runDailyDigest();
+  f.advance(86400000);
+  await updateList(["current@example.org","new@example.org"]);
+  await f.restart().runDailyDigest();
+  f.advance(86400000);
+  await f.assistant.runDailyDigest();
+  assert.deepEqual(mails, [
+    ["current@example.org","SAEL-dialogues-2026-11-09.zip"],
+    ["former@example.org","SAEL-dialogues-2026-11-09.zip"],
+    ["current@example.org","SAEL-dialogues-2026-11-10.zip"],
+    ["current@example.org","SAEL-dialogues-2026-11-11.zip"],
+    ["new@example.org","SAEL-dialogues-2026-11-11.zip"]
+  ]);
+});
+
 test("working hours use Bishkek weekdays and exclude evening and weekend", () => {
   const hours = normalizeHours({ timezone: "Asia/Bishkek", weekdays: [1, 2, 3, 4, 5], start: "08:00", end: "17:00" });
   assert(workingHours(hours, new Date("2026-11-09T02:00:00Z"))); // Monday 08:00

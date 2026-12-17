@@ -221,6 +221,21 @@ h2 { margin-bottom: 15px; font-size: clamp(34px, 4vw, 51px); line-height: 1.08; 
 .equipment-copy .equip-index { display: block; margin-bottom: 10px; }
 .equipment-copy .equip-rule { margin-top: 14px; }
 .equipment-photo { display: block; width: 100%; max-width: 30rem; height: auto; margin: 16px auto 0; object-fit: contain; }
+:is(.equipment-card, .about-equipment-card):not(.equipment-featured) {
+  display: flex; flex-direction: column; padding: 0; overflow: hidden;
+}
+:is(.equipment-card, .about-equipment-card):not(.equipment-featured) .equipment-copy {
+  padding: clamp(16px, 1.7vw, 24px);
+}
+:is(.equipment-card, .about-equipment-card):not(.equipment-featured) .equipment-photo {
+  order: -1; margin: 0; max-width: none; aspect-ratio: 3 / 2; object-fit: cover;
+  background: #f6f6f4; border-bottom: 1px solid var(--line);
+}
+:is(.equipment-card, .about-equipment-card):not(.equipment-featured) .equipment-photo[src*="/equipment/product-"] {
+  object-fit: contain; background: white; padding: 12px;
+}
+.equipment-caption { display: block; color: var(--muted); font-size: .8125rem; line-height: 1.45; margin-top: auto; padding: 0 clamp(16px, 1.7vw, 24px) 18px; }
+.equipment-photo[src$="/merck-millipore.webp"] { object-position: center top; }
 .equipment-grid .equipment-featured, .about-equipment-grid .equipment-featured {
   display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0,1fr) auto;
   align-items: center; gap: clamp(16px, 4vw, 52px); padding: clamp(18px, 3vw, 36px);

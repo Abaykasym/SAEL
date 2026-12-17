@@ -12,11 +12,13 @@
     "admin:setup": "node cms-setup.js",
     "admin:reset": "node cms-reset-password.js",
     "mail:check": "node scripts/check-mail.cjs",
+    "mail:dialogues": "node server.js --daily-digest",
     "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
     "busboy": "^1.6.0",
     "dotenv": "^16.4.7",
+    "fflate": "^0.8.4",
     "nodemailer": "^10.3.0",
     "parse5": "7.3.0"
   }

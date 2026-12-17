@@ -415,4 +415,4 @@ function quoteDownload(res, file) {
   res.end(file.data);
 }
 
-module.exports = { QuoteError, quoteParameters, createQuoteStore, formatQuantity, quoteDownload };
+module.exports = { QuoteError, quoteParameters, createQuoteStore, formatQuantity, quoteDownload, validateRecipients: recipients };

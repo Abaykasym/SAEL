@@ -64,6 +64,32 @@ async function fixture(t) {
   return state;
 }
 
+test("the turnaround update migrates old FAQ answers once and retains edited or removed entries", async t => {
+  const f = await fixture(t);
+  const current = require("../cms-seed.json");
+  const file = path.join(f.cms.dataDir, "content.json");
+  const original = clone(current);
+  original.faqs.ru[2][1] = "Срок зависит от выбранного пакета и загрузки лаборатории. Подтвердите срок при запросе коммерческого предложения.";
+  original.faqs.ru[3][1] = "Согласованные редактором условия срочного заказа.";
+  original.faqs.ru.unshift(original.faqs.ru.splice(2, 1)[0]);
+  original.faqs.en.splice(2, 1);
+  original.faqs.kg[3][1] = "Шашылыш аткаруунун мүмкүнчүлүгү жана шарттары ар бир тапшырма үчүн макулдашылат.";
+  original.serviceContent.environment.en.faq.at(-1)[1] = "Turnaround depends on the parameters requested and the laboratory’s workload. When requesting a quotation, give the parameters, the number of water samples and the date by which you need the results. The laboratory will confirm the turnaround for your order.";
+  const previous = { schemaVersion: 1, equipmentRevision: 2, environmentFaqRevision: 1, revision: 19, content: original };
+  await fs.writeFile(file, JSON.stringify(previous));
+  const cms = createCms({ root: f.folder, seed: current });
+  const state = await cms.getContent();
+  assert.equal(state.revision, 20);
+  assert.equal(state.turnaroundFaqRevision, 1);
+  const expected = clone(original);
+  expected.faqs.ru[0][1] = current.faqs.ru[2][1];
+  expected.faqs.kg[3][1] = current.faqs.kg[3][1];
+  expected.serviceContent.environment.en.faq.at(-1)[1] = current.serviceContent.environment.en.faq.at(-1)[1];
+  assert.deepEqual(state.content, expected);
+  assert.equal((await cms.readSnapshot()).revision, 20);
+  assert.equal((await fs.readdir(path.join(cms.dataDir, "backups"))).length, 1);
+});
+
 test("support price editing respects delegated rights, publication, translations and concurrent CMS changes", async t => {
   const f = await fixture(t), password = "Support-price-test-password1";
   const endpoint = "/api/support/prices";

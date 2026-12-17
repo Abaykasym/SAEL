@@ -288,7 +288,7 @@ window.saelServiceContent = {
         ["Как анализируют пыль на фильтрах?", "Массу осевшей на фильтре пыли определяют взвешиванием. Если нужен химический состав, можно отдельно заказать определение свинца, серебра или диоксида кремния. Укажите, какой показатель нужен, и согласуйте с лабораторией тип фильтра и упаковку до отправки."],
         ["Как получить результаты анализа воды?", "Лаборатория готовит отчёт по согласованным показателям и указывает применённую аналитическую схему. Результаты передают способом, который согласовали с вами при заказе. Если нужен определённый формат отчёта, укажите это в заявке."],
         ["Какой объём воды нужен и как доставить пробу?", "Объём пробы, тара и условия доставки зависят от показателей. До отбора сообщите лаборатории, откуда вода и что нужно определить. Специалист подскажет объём для выбранных исследований, потребуется ли консервация и в какой срок доставить пробу."],
-        ["Каковы сроки анализа воды?", "Срок зависит от выбранных показателей и загрузки лаборатории. Укажите нужные показатели, количество проб воды и желаемую дату при запросе коммерческого предложения. Лаборатория подтвердит срок для вашего заказа."]
+        ["Каковы сроки анализа воды?", "По контракту срок выполнения анализа воды — 14 рабочих дней. В остальных случаях сроки согласуются индивидуально. Срочное выполнение возможно и оплачивается по специальным тарифам. В заявке укажите нужные показатели, количество проб воды и желаемую дату."]
       ]
     },
     kg: {
@@ -319,7 +319,7 @@ window.saelServiceContent = {
         ["Чыпкадагы чаңды кантип талдайсыздар?", "Чыпкага топтолгон чаңдын массасын таразага тартып аныктайбыз. Курамындагы коргошунду, күмүштү же кремний диоксидин аныктоого да өзүнчө буйрутма берсеңиз болот. Кайсы көрсөткүч керек экенин айтыңыз жана жөнөтөрдөн мурда чыпканын түрүн, аны кантип таңгактоону лаборатория менен макулдашыңыз."],
         ["Суунун анализинин жыйынтыгын кантип алам?", "Лаборатория макулдашылган көрсөткүчтөр боюнча отчёт даярдап, анда колдонулган талдоо ыкмасын көрсөтөт. Жыйынтык сиз менен буйрутма берүүдө макулдашылган жол менен жөнөтүлөт. Отчёт белгилүү бир форматта керек болсо, аны өтүнмөдө көрсөтүңүз."],
         ["Канча суу керек жана үлгүнү кантип жеткирүү керек?", "Үлгүнүн көлөмү, идиш жана жеткирүү шарттары керектүү көрсөткүчтөргө жараша болот. Үлгү алардан мурда суунун булагын жана эмнени аныктоо керектигин лабораторияга айтыңыз. Адис канча суу керектигин, консервация талап кылынарын жана үлгүнү качан жеткирүү зарыл экенин тактайт."],
-        ["Суунун анализи канча убакытка созулат?", "Мөөнөт тандалган көрсөткүчтөргө жана лабораториянын иш жүгүнө жараша болот. Коммерциялык сунуш сураганда кайсы көрсөткүчтөр керектигин, суу үлгүлөрүнүн санын жана жыйынтыкты качан алгыңыз келерин көрсөтүңүз. Лаборатория буйрутмаңыздын мөөнөтүн тактап берет."]
+        ["Суунун анализи канча убакытка созулат?", "Келишим боюнча сууну талдоо мөөнөтү — 14 жумуш күнү. Башка учурларда мөөнөт ар бир кардар менен өзүнчө макулдашылат. Шашылыш талдоо үчүн атайын тарифтер боюнча акы алынат. Өтүнмөдө керектүү көрсөткүчтөрдү, суу үлгүлөрүнүн санын жана жыйынтык кайсы күнгө керек экенин көрсөтүңүз."]
       ]
     },
     en: {
@@ -350,7 +350,7 @@ window.saelServiceContent = {
         ["How do you analyse dust on filters?", "We determine the mass of dust deposited on a filter by weighing it. You can also request separate measurements of lead, silver or silicon dioxide. Tell us which measurement you need and confirm the filter type and packaging with the laboratory before shipping."],
         ["How do I get my water test results?", "The laboratory prepares a report on the agreed parameters and identifies the analytical scheme used. We deliver the results by the method agreed when you place your order. If you need a particular report format, specify it in your request."],
         ["How much water should I send and how do I deliver the sample?", "The volume, container and delivery conditions depend on what you want to measure. Before sampling, tell the laboratory the water source and the parameters of interest. A specialist can then confirm the volume needed, whether preservation is required and how soon the sample must arrive."],
-        ["How long does a water test take?", "Turnaround depends on the parameters requested and the laboratory’s workload. When requesting a quotation, give the parameters, the number of water samples and the date by which you need the results. The laboratory will confirm the turnaround for your order."]
+        ["How long does a water test take?", "The contractual turnaround time for water testing is 14 working days. For other orders, we agree on the timeframe individually. Rush service is available at special rates. Include the parameters, number of water samples and preferred date in your request."]
       ]
     }
   },

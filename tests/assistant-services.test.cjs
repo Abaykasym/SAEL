@@ -46,8 +46,9 @@ function priceReply(id, reply) {
 }
 
 function turnaroundReply(reply) {
-  assert.match(reply.text, /срок|срочн|продолжительност|врем[ея]/iu);
-  assert.match(reply.text, /уточн|подтверд|соглас|завис|индивидуальн|договор/iu);
+  assert.match(reply.text, /по контракту.+14 рабочих дней/iu);
+  assert.match(reply.text, /в остальных случаях сроки согласуются индивидуально/iu);
+  assert.match(reply.text, /срочное выполнение.+специальным тарифам/iu);
   assert.doesNotMatch(reply.text, /\b(?:45|90)\s*(?:дн|сут)|гарантируем.{0,24}\d/iu);
 }
 
@@ -128,6 +129,49 @@ test("editing or hiding the sample section removes stale public service details"
   assert(!hidden.sources.some(source => source.url?.includes("service=multi-element")));
 });
 
+test("visitors can ask about working days on another language's page, without naming a service", async () => {
+  const ask = visitor(seed, "en");
+  for (const text of [
+    "примерное количество дней на заказ",
+    "Сколько рабочих дней нужно на выполнение заказа?",
+    "А когда я получу результаты?",
+    "Как быстро я могу получить результаты?",
+    "Сколько времени занимает анализ?",
+    "А кол-во дней по контракту?"
+  ]) {
+    const reply = await ask(text);
+    assert.equal(reply.locale, "ru", text);
+    assert.equal(reply.reason, "published_answer", text);
+    turnaroundReply(reply);
+  }
+  for (const [text, locale] of [
+    ["How many working days does an order take?", "en"],
+    ["How much time does it take to complete my order?", "en"],
+    ["How soon will I get my results?", "en"],
+    ["Буйрутма канча жумуш күнүндө аткарылат?", "kg"],
+    ["Болжол менен канча кун керек?", "kg"]
+  ]) {
+    const reply = await ask(text);
+    assert.equal(reply.locale, locale, text);
+    assert.equal(reply.text, seed.faqs[locale][2][1], text);
+  }
+});
+
+test("a rush fee is not a standard tariff and a later explicit service selects its own price", async () => {
+  const ask = visitor();
+  await ask("Какая цена анализа воды?");
+  for (const text of ["А срочно?", "А сколько стоит?", "Сколько стоит срочный анализ воды?"]) {
+    const reply = await ask(text);
+    assert.match(reply.text, /специальным тарифам/iu, text);
+    assert.doesNotMatch(reply.text, /USD|\bW1\b/iu, text);
+  }
+  assert.match((await ask("Сколько стоит несрочный анализ воды?")).text, /W1.+USD/iu);
+  assert.match((await ask("How much does crushing cost?")).text, /P5b.+USD/iu);
+  priceReply("precious-metals", await ask("Сколько стоит анализ золота по коду Au-ICP21?"));
+  assert.match((await ask("примерное количество дней на заказ")).text, /драгоценные металлы[\s\S]*14 рабочих дней/iu);
+  assert.match((await ask("А сколько стоит?")).text, /Au-ICP21/u);
+});
+
 test("turnaround uses the edited turnaround FAQ rather than a time from an unrelated process", async () => {
   const content = structuredClone(seed);
   const publicFaq = content.faqs.ru.find(([question]) => question === "Сколько времени занимает анализ?");
@@ -135,4 +179,5 @@ test("turnaround uses the edited turnaround FAQ rather than a time from an unrel
   const reply = await visitor(content)("Какие сроки выполнения многоэлементного анализа?");
   assert.match(reply.text, /TIME-FAQ-R8/);
   assert.doesNotMatch(reply.text, /72 часа|90 дней|45 дней/iu);
+  assert.equal((await visitor(content)("примерное количество дней на заказ")).text, publicFaq[1]);
 });

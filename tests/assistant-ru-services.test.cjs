@@ -23,7 +23,7 @@ test("drill core preparation has a procedure and a contextual price in Russian",
   assert.match(reply.text, /истирание/iu);
   assert(reply.sources.some(source => source.url.includes("preparation")));
   assert.match((await ask("а сколько стоит?")).text, /P5a.+USD/u);
-  assert.match((await ask("а по срокам?")).text, /пробоподготовка[\s\S]*зависит/iu);
+  assert.match((await ask("а по срокам?")).text, /пробоподготовка[\s\S]*14 рабочих дней/iu);
 });
 
 test("asking about flotation after assaying gold switches methods, prices and turnaround", async () => {

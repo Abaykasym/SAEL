@@ -166,7 +166,8 @@ const equipmentCatalog = [
       "kg": "Масс-спектрометрдик детектор менен жабдылган газ хроматографы айлана-чөйрөдөн алынган үлгүлөрдү талдоо үчүн колдонулат.",
       "en": "The gas chromatograph with a mass spectrometric detector is used to analyse environmental samples."
     },
-    "showOnHome": true
+    "showOnHome": true,
+    "image": "assets/equipment/gc-ms-perkinelmer.webp"
   },
   {
     "id": "equipment-millipore",
@@ -191,7 +192,8 @@ const equipmentCatalog = [
       "kg": "Outotec жана Denver лабораториялык флотациялык машиналары руданын байытылуусун сыноо жана флотациялык концентраттарды алуу үчүн колдонулат.",
       "en": "Outotec and Denver laboratory flotation machines are used to test ore amenability to flotation and produce flotation concentrates."
     },
-    "showOnHome": true
+    "showOnHome": true,
+    "image": "assets/equipment/outotec.webp"
   },
   {
     "id": "equipment-knelson",
@@ -203,7 +205,8 @@ const equipmentCatalog = [
       "kg": "Кнельсон борбордон четтөөчү концентратору руданы гравитациялык байытуу сыноолорунда оор минералдарды бөлүп алуу үчүн колдонулат.",
       "en": "The Knelson centrifugal concentrator separates heavy minerals during gravity concentration tests on ore samples."
     },
-    "showOnHome": true
+    "showOnHome": true,
+    "image": "assets/equipment/knelson.webp"
   },
   {
     "id": "equipment-2",
@@ -215,7 +218,8 @@ const equipmentCatalog = [
       "kg": "Көп элементтүү талдоо",
       "en": "Multi-element analysis"
     },
-    "showOnHome": true
+    "showOnHome": true,
+    "image": "assets/equipment/agilent-icp-oes.webp"
   },
   {
     "id": "equipment-4",
@@ -227,7 +231,8 @@ const equipmentCatalog = [
       "kg": "Из камтууларды талдоо",
       "en": "Trace element analysis"
     },
-    "showOnHome": true
+    "showOnHome": true,
+    "image": "assets/equipment/agilent-7800.webp"
   },
   {
     "id": "equipment-6",
@@ -239,7 +244,8 @@ const equipmentCatalog = [
       "kg": "Металлдарды аныктоо",
       "en": "Metals determination"
     },
-    "showOnHome": false
+    "showOnHome": false,
+    "image": "assets/equipment/agilent-240aa.webp"
   },
   {
     "id": "equipment-7",
@@ -251,7 +257,13 @@ const equipmentCatalog = [
       "kg": "Лабораториялык талдоо",
       "en": "Laboratory analysis"
     },
-    "showOnHome": false
+    "showOnHome": false,
+    "image": "assets/equipment/leco-lab.webp",
+    "caption": {
+      "ru": "Зал анализаторов LECO в SAEL",
+      "kg": "SAEL лабораториясындагы LECO анализаторлор залы",
+      "en": "LECO instrument room at SAEL"
+    }
   },
   {
     "id": "equipment-8",
@@ -263,7 +275,13 @@ const equipmentCatalog = [
       "kg": "Иондорду талдоо",
       "en": "Ion analysis"
     },
-    "showOnHome": false
+    "showOnHome": false,
+    "image": "assets/equipment/product-dionex-ics-1000.webp",
+    "caption": {
+      "ru": "Фото Thermo Fisher Scientific",
+      "kg": "Сүрөт Thermo Fisher Scientific компаниясынан",
+      "en": "Photo by Thermo Fisher Scientific"
+    }
   },
   {
     "id": "equipment-9",
@@ -275,7 +293,13 @@ const equipmentCatalog = [
       "kg": "Экологиялык изилдөөлөр",
       "en": "Environmental analysis"
     },
-    "showOnHome": false
+    "showOnHome": false,
+    "image": "assets/equipment/product-hach.webp",
+    "caption": {
+      "ru": "Пример спектрофотометра Hach · фото Hach",
+      "kg": "Hach спектрофотометринин үлгүсү · сүрөт Hach компаниясынан",
+      "en": "Example spectrophotometer · photo by Hach"
+    }
   },
   {
     "id": "equipment-10",
@@ -287,7 +311,8 @@ const equipmentCatalog = [
       "kg": "Үлгүлөрдү таразага тартуу",
       "en": "Sample weighing"
     },
-    "showOnHome": false
+    "showOnHome": false,
+    "image": "assets/equipment/balance.webp"
   }
 ];
 
@@ -452,9 +477,9 @@ const clientSteps = {
   en:["Describe the task and material","Receive a proposal","Confirm sample requirements","Send the samples","Receive the results"]
 };
 const faqs = {
-  ru:[["Как узнать, сколько материала необходимо?","Требуемая масса зависит от материала, метода и задачи. Укажите тип пробы и список исследований, чтобы лаборатория подтвердила требования."],["Можно ли отправить образцы из другой страны?","Международную отправку нужно заранее согласовать с лабораторией, включая упаковку, сопроводительные документы и правила перевозки."],["Сколько времени занимает анализ?","Срок зависит от выбранного пакета и загрузки лаборатории. Подтвердите срок при запросе коммерческого предложения."],["Можно ли получить срочный анализ?","Возможность и условия срочного выполнения согласуются для конкретной задачи."],["Как формируется стоимость?","Цена зависит от материала, метода, набора показателей и количества образцов. Отправьте эти данные для расчёта."]],
-  kg:[["Канча материал керек экенин кантип билсе болот?","Керектүү масса материалга, методго жана тапшырмага жараша болот. Үлгүнүн түрүн жана изилдөөлөрдүн тизмесин көрсөтүңүз."],["Үлгүлөрдү башка өлкөдөн жөнөтсө болобу?","Эл аралык жөнөтүүнү алдын ала лаборатория менен, таңгакты жана коштоочу документтерди кошо макулдашуу керек."],["Анализ канча убакытка созулат?","Мөөнөт тандалган пакетке жана лабораториянын жүктөмүнө жараша болот. Суроо бергенде мөөнөттү тактаңыз."],["Шашылыш анализ мүмкүнбү?","Шашылыш аткаруунун мүмкүнчүлүгү жана шарттары ар бир тапшырма үчүн макулдашылат."],["Баасы кантип эсептелет?","Баасы материалга, методго, көрсөткүчтөргө жана үлгүлөрдүн санына жараша болот."]],
-  en:[["How much sample material is required?","Required mass depends on material, method and objective. Share the sample type and requested analyses so the lab can confirm."],["Can samples be shipped internationally?","Agree international shipment with the laboratory in advance, including packaging, documents and transport requirements."],["How long does analysis take?","Turnaround depends on the selected package and laboratory workload. Confirm it when requesting a quotation."],["Can urgent analysis be arranged?","Urgent turnaround and conditions are confirmed for each specific request."],["How is the price calculated?","Price depends on material, method, analyte suite and sample count. Send these details for a quotation."]]
+  ru:[["Как узнать, сколько материала необходимо?","Требуемая масса зависит от материала, метода и задачи. Укажите тип пробы и список исследований, чтобы лаборатория подтвердила требования."],["Можно ли отправить образцы из другой страны?","Международную отправку нужно заранее согласовать с лабораторией, включая упаковку, сопроводительные документы и правила перевозки."],["Сколько времени занимает анализ?","По контракту срок выполнения заказа — 14 рабочих дней. В остальных случаях сроки согласуются индивидуально. Срочное выполнение возможно и оплачивается по специальным тарифам."],["Можно ли получить срочный анализ?","Да, срочные заказы выполняем по специальным тарифам. Срок и стоимость согласуем индивидуально. Укажите желаемую дату в заявке на коммерческое предложение."],["Как формируется стоимость?","Цена зависит от материала, метода, набора показателей и количества образцов. Отправьте эти данные для расчёта."]],
+  kg:[["Канча материал керек экенин кантип билсе болот?","Керектүү масса материалга, методго жана тапшырмага жараша болот. Үлгүнүн түрүн жана изилдөөлөрдүн тизмесин көрсөтүңүз."],["Үлгүлөрдү башка өлкөдөн жөнөтсө болобу?","Эл аралык жөнөтүүнү алдын ала лаборатория менен, таңгакты жана коштоочу документтерди кошо макулдашуу керек."],["Анализ канча убакытка созулат?","Келишим боюнча буйрутманы аткаруу мөөнөтү — 14 жумуш күнү. Башка учурларда мөөнөт ар бир кардар менен өзүнчө макулдашылат. Буйрутманы шашылыш аткарууга болот. Ал үчүн атайын тарифтер боюнча акы алынат."],["Шашылыш анализ мүмкүнбү?","Ооба, шашылыш талдоо үчүн атайын тарифтер боюнча акы алынат. Мөөнөтү менен баасы өзүнчө макулдашылат. Коммерциялык сунуш сураганда жыйынтык кайсы күнгө керек экенин көрсөтүңүз."],["Баасы кантип эсептелет?","Баасы материалга, методго, көрсөткүчтөргө жана үлгүлөрдүн санына жараша болот."]],
+  en:[["How much sample material is required?","Required mass depends on material, method and objective. Share the sample type and requested analyses so the lab can confirm."],["Can samples be shipped internationally?","Agree international shipment with the laboratory in advance, including packaging, documents and transport requirements."],["How long does analysis take?","The contractual turnaround time is 14 working days. For other orders, we agree on the timeframe individually. Rush service is available at special rates."],["Can urgent analysis be arranged?","Yes, urgent testing is available at special rates. We agree on the turnaround time and cost for each order. Include your preferred date in your quotation request."],["How is the price calculated?","Price depends on material, method, analyte suite and sample count. Send these details for a quotation."]]
 };
 const iconPaths = {
   sample:'<path d="M7 5h10M9 5v8l-5 8h16l-5-8V5"></path><path d="M7 17h10M9 14h6"></path>',

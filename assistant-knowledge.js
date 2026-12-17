@@ -4,7 +4,7 @@
 const LANGUAGES = ["ru", "kg", "en"];
 const { retrieveEnvironment } = require("./assistant-environment");
 const { retrieveClientQuestion } = require("./assistant-client-questions");
-const { retrieveService } = require("./assistant-services");
+const { retrieveService, deadline } = require("./assistant-services");
 const STOP = new Set(["как","для","что","это","или","мне","вас","ли","по","на","вы","мы","где","можно","посмотреть","нужно","the","and","what","how","for","can","you","are","with","where","find","do","does","is","of","to","in","my","me","бир","менен","кантип","кайдан","көрүүгө","болот"]);
 function plain(value) {
   return String(value ?? "").replace(/<(script|style|iframe|object)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ").replace(/<[^>]*>/g, " ")
@@ -191,8 +191,8 @@ function retrieve(content, question, locale = "ru", conversation) {
   const hoursIntent = /(?:режим.{0,16}работ|график.{0,16}(?:работ|при[её]м)|час[ыа].{0,8}работ|когда.{0,15}работ|opening hours|working hours|office hours|иш\s*убак)/iu.test(source);
   const normalizedQuestion = source.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const exact = docs.find(doc => ["approved","faq"].includes(doc.kind) && doc.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() === normalizedQuestion);
-  if (exact) return [{ ...exact, score: 100 }];
-  const clientAnswer = retrieveClientQuestion(content, source, locale, docs);
+  if (exact) return [{ ...exact, kind: exact.kind === "faq" ? "answer" : exact.kind, score: 100 }];
+  const clientAnswer = retrieveClientQuestion(content, source, locale, docs, conversation);
   if (clientAnswer !== null) return clientAnswer;
   function byIds(ids) {
     return ids.flatMap((id, index) => {
@@ -202,7 +202,7 @@ function retrieve(content, question, locale = "ru", conversation) {
   }
   const resultTopic = /(?:результат|\bresults?\b|жыйынтык)/iu.test(source);
   const delivery = /(?:получ|выда|переда|присыла|пришл|отправ|receive|get |send |sent |ал[ау]|бер[ие])/iu.test(source);
-  if (resultTopic && delivery && !specific && !/(?:срок|сколько|когда|дн[ея]|when|how long|мөөнөт|качан)/iu.test(source)) {
+  if (resultTopic && delivery && !specific && !deadline.test(source) && !/(?:сколько|когда|дн[ея]|when|качан)/iu.test(source)) {
     const process = docs.find(doc => doc.id === "home-process");
     const deliverySteps = process && (content.processSteps?.[locale] || []).filter(step => Array.isArray(step) && /(?:результат|передач|reporting|client delivery|жыйынтык|кардарга берүү)/iu.test(plain(step[0]))).map(step => plain(step[1])).filter(Boolean);
     if (deliverySteps?.length) return [{ ...process, kind: "answer", text: deliverySteps.join(" "), score: 100 }];

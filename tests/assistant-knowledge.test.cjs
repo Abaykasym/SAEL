@@ -78,6 +78,18 @@ test("water answers respect edited FAQs, methods and publication of the environm
  assert(!docs().some(doc => doc.url.includes("service=environment")), "cannot cite the unpublished page");
 });
 
+test("the assistant mentioning rush options does not turn an ordinary price enquiry into a rush order", () => {
+  const question = "А сколько стоит?";
+  const messages = [
+    { actor: "user", text: "Сколько дней на анализ воды?" },
+    { actor: "assistant", text: seed.faqs.ru[2][1] },
+    { actor: "user", text: question }
+  ];
+  assert.match(retrieve(seed, question, "ru", { messages })[0].answerText, /W1.+USD/iu);
+  messages[0].text = "А можно срочно?";
+  assert.match(retrieve(seed, question, "ru", { messages })[0].answerText, /специальным тарифам/iu);
+});
+
 test("Russian dissolved-metals method questions use specific, visible water evidence", () => {
  const {retrieveEnvironment} = require("../assistant-environment");
  const content = clone(seed);

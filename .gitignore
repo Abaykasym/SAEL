@@ -8,5 +8,6 @@ coverage/
 .DS_Store
 Thumbs.db
 data/
+assistant-digest.local.json
 .env.*
 !.env.example

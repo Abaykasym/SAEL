@@ -64,14 +64,18 @@ function equipmentMarkup(items, lang, about = false) {
     const photo = siteImagePath(item.image);
     const css = (about ? "about-equipment-card" : "equipment-card") + (item.id === "equipment-zetium" ? " equipment-featured" : "");
     const description = esc(text(item.description, lang));
+    const credit = text(item.caption, lang);
+    const model = stockNames[item.model]?.[lang] || text(item.model, lang);
+    const alt = credit && item.id === "equipment-7" ? credit
+      : [item.type !== item.model && text(item.type, lang), model].filter(Boolean).join(" · ");
     return '<article class="' + css + '"><div class="equipment-copy">'
       + (item.type && item.type !== item.model ? '<span class="equip-index">' + esc(text(item.type, lang)) + '</span>' : "")
       + '<h3>' + esc(stockNames[item.model]?.[lang] || text(item.model, lang)) + '</h3>'
       + (item.manufacturer ? '<p>' + esc(stockNames[item.manufacturer]?.[lang] || item.manufacturer) + '</p>' : "")
       + (about ? '<small>' + description + '</small>' : '<div class="equip-rule"></div><span class="equip-purpose">' + description + '</span>')
-      + '</div>' + (photo ? '<img class="equipment-photo" src="' + esc(photo) + '" alt=""'
+      + '</div>' + (photo ? '<img class="equipment-photo" src="' + esc(photo) + '" alt="' + esc(alt) + '"'
         + (photoDimensions[photo] || "")
-        + ' loading="lazy" decoding="async">' : "") + '</article>';
+        + ' loading="lazy" decoding="async">' + (credit ? '<span class="equipment-caption">' + esc(credit) + '</span>' : "") : "") + '</article>';
   }).join("");
 }
 function collectionMarkup(content,lang) {

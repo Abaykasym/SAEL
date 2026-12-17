@@ -7,6 +7,8 @@ const crypto = require("node:crypto");
 const net = require("node:net");
 const { siteImagePath } = require("./site-assets");
 const { journalRecord, applyEdit } = require("./assistant-journal");
+const { historyPage } = require("./assistant-history");
+const { createDigest } = require("./assistant-digest");
 const { quoteFileRoute, handleQuoteFile, handoffBrowserToken } = require("./quote-discussions");
 const ID = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
 const MAX_MESSAGES = 80;
@@ -20,6 +22,8 @@ const CHAT_SESSION_COOKIE = "sael_chat_v1";
 const CHAT_SESSION_MS = Math.min(RETENTION_DAYS, 30) * 86400000;
 const MAX_CHAT_SESSIONS = 8;
 const MESSAGES = {
+  digest_recipients: "Укажите до 20 разных адресов электронной почты. Для включённой рассылки нужен хотя бы один адрес.",
+  digest_conflict: "Настройки рассылки уже изменены. Загрузите актуальный список и повторите правку.",
   proposal_pdf_required: "Выберите готовое коммерческое предложение в формате PDF.",
   proposal_too_large: "Размер PDF превышает 10 МБ.",
   quote_link_conflict: "Эта заявка уже передана в другой диалог.",
@@ -128,6 +132,11 @@ function createAssistant(options) {
       return result;
     });
   }
+  const digest = createDigest({
+    root: options.root, dataDir, read, atomic, serialized, time, fail, retentionDays: RETENTION_DAYS,
+    snapshot: () => withStore(state => state.conversations, false),
+    send: options.sendDigest, scheduled: options.digestScheduled === true
+  });
   const archiveDir = path.join(dataDir, "journal-archive");
   const validId = new RegExp("^" + ID + "$");
   function archivePath(id) {
@@ -670,6 +679,22 @@ function createAssistant(options) {
       if (operatorPath) {
         const user = await operator(req, !["GET", "HEAD"].includes(req.method), supportPortal);
         const route = pathname.slice(supportPortal ? "/api/support/assistant/".length : "/api/admin/assistant/".length);
+        if (route === "history" || route === "digest") {
+          if (supportPortal || user.role !== "admin") fail(403, "forbidden_role");
+          if (route === "history") {
+            if (req.method !== "GET") fail(405, "method_not_allowed");
+            const query = new URL(req.url, "http://localhost").searchParams;
+            const page = await withStore(state => historyPage(state.conversations, query, RETENTION_DAYS, fail), false);
+            json(res, 200, page);
+          } else if (req.method === "GET") {
+            json(res, 200, await digest.settings());
+          } else if (req.method === "POST") {
+            const result = await digest.save(await body(req), user.id);
+            await audit("digest_settings_updated", null, user.id);
+            json(res, 200, result);
+          } else fail(405, "method_not_allowed");
+          return true;
+        }
         if (route === "presence") {
           if (req.method === "POST") {
             const input = await body(req); if (typeof input.online !== "boolean") fail(400, "invalid_request");
@@ -740,7 +765,8 @@ function createAssistant(options) {
   }
   const retentionTimer = setInterval(() => { withStore(() => null, false).catch(() => console.error("assistant_retention_cleanup_failed")); }, 3600000); retentionTimer.unref?.();
   ready.then(() => withStore(() => null, false)).catch(() => console.error("assistant_store_startup_failed"));
-  return { handle, ready, dataDir, journalRecords, editJournalConversation, editUnlinkedQuote, withJournalLock, close() { clearInterval(retentionTimer); } };
+  return { handle, ready, dataDir, journalRecords, editJournalConversation, editUnlinkedQuote, withJournalLock,
+    runDailyDigest: digest.runDue, close() { clearInterval(retentionTimer); } };
 }
 
 module.exports = { createAssistant, normalizeHours, workingHours };

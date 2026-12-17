@@ -9,7 +9,7 @@
   const state = { content:null, revision:null, csrf:"", user:null, view:"overview", lang:"ru", item:null, menu:"header", sectionPage:"all", dirty:false, busy:false, query:"", copyGroup:"hero", media:[], mediaPath:null, setup:false, setupAvailable:false, totpSecret:null, totpUrl:null, pendingDraft:null };
   const nav = [
     ["overview","Обзор","◫","РАБОЧЕЕ ПРОСТРАНСТВО"],["pages","Страницы","▤"],["sections","Разделы страниц","▥"],["menus","Меню и навигация","☷"],["copy","Тексты сайта","T"],
-    ["inquiries","Журнал обращений","▦","ОБЩЕНИЕ С КЛИЕНТАМИ"],["quoteRequests","Заявки на КП","▤"],["assistant","ИИ-помощник","✦"],["assistantInbox","Диалоги","◌"],
+    ["inquiries","Журнал обращений","▦","ОБЩЕНИЕ С КЛИЕНТАМИ"],["quoteRequests","Заявки на КП","▤"],["assistant","ИИ-помощник","✦"],["assistantHistory","Диалоги с помощником","◷"],["assistantInbox","Диалоги","◌"],
     ["services","Услуги","⚗","МАТЕРИАЛЫ ЛАБОРАТОРИИ"],["priceEntries","Прайс-лист","≡"],["faqs","Частые вопросы","?"],["documents","Документы","▱"],["equipment","Оборудование","⌘"],["partners","Партнёры","◇"],
     ["media","Медиатека","▧","НАСТРОЙКИ"],["images","Изображения сайта","▣"],["aboutContent","О компании","◎"],["processSteps","Этапы анализа","↗"],["clientSteps","Шаги для клиентов","→"],["settings","Общие настройки","⚙"],["backups","История и восстановление","↶"],["users","Пользователи","♙"]
   ];
@@ -32,7 +32,7 @@
     return mediaOnly&&!url.startsWith("/")&&!/^[a-z][a-z0-9+.-]*:/i.test(url)?"/"+url.replace(/^\.\//,""):url;
   }
   function titleFor(view) { return view==="assistantKnowledge"?"База знаний помощника":view==="priceCategories"?"Направления прайса":nav.find(item=>item[0]===view)?.[1] || view; }
-  const siteImageLabels = { favicon: "Значок вкладки (favicon)", shareImage: "Обложка для ссылок в соцсетях", avatar: "Портрет помощника" };
+  const siteImageLabels = { favicon: "Значок вкладки (favicon)", shareImage: "Обложка для ссылок в соцсетях", avatar: "Портрет помощника", image: "Фотография" };
   function labelFor(key) {
     if(key==="seoTitle")return "Заголовок для поиска";
     if(key==="seoDescription")return "Описание для поиска";
@@ -75,7 +75,7 @@
   }
   function languageSwitch() { return '<div class="lang-switch" role="group" aria-label="Язык редактирования">'+langs.map(lang=>'<button type="button" data-action="language" data-lang="'+lang+'" class="'+(lang===state.lang?"active":"")+'" aria-pressed="'+(lang===state.lang)+'">'+lang.toUpperCase()+'</button>').join("")+'</div>'; }
   function drawNav() {
-    const items = isManager() ? managerNav : nav.filter(([id]) => !["users","quoteRequests","inquiries"].includes(id) || isAdmin());
+    const items = isManager() ? managerNav : nav.filter(([id]) => !["users","quoteRequests","inquiries","assistantHistory"].includes(id) || isAdmin());
     $("#sidebar-nav").innerHTML=items.map(([id,name,icon,group])=>(group?'<p class="nav-group-label">'+esc(group)+'</p>':"")+'<button type="button" class="nav-item '+((state.view===id||id==="assistant"&&state.view==="assistantKnowledge")?"active":"")+'" data-action="navigate" data-view="'+id+'" '+((state.view===id||id==="assistant"&&state.view==="assistantKnowledge")?'aria-current="page"':"")+'><span class="nav-icon" aria-hidden="true">'+icon+'</span><span>'+esc(name)+'</span>'+(["pages","services","priceEntries","documents","equipment","partners"].includes(id)?'<span class="nav-count">'+(state.content?.[id]?.length||0)+'</span>':"")+'</button>').join("");
   }
   function showAuth(session) {
@@ -132,7 +132,8 @@
   }
   function closeSidebar() { document.body.classList.remove("sidebar-open");$("#sidebar-toggle").setAttribute("aria-expanded","false");$("#sidebar-shade").hidden=true;$(".admin-main").inert=false; }
   function navigate(view, recordId) {
-    if ((isManager() && !managerNav.some(([id])=>id===view)) || (["users","quoteRequests","inquiries"].includes(view) && !isAdmin())) return;
+    if ((isManager() && !managerNav.some(([id])=>id===view)) || (["users","quoteRequests","inquiries","assistantHistory"].includes(view) && !isAdmin())) return;
+    if (digestEdited() && !confirm("Покинуть раздел без сохранения настроек отправки архива?")) return;
     if(view==="quoteRequests"){state.quotePage=1;state.quoteInitialReference=recordId || null;}
     if(view==="assistantInbox" && recordId){
       state.inboxSelectedId=recordId;state.inboxFilter="all";state.inboxQuery="";state.inboxDetailSignature="";
@@ -142,10 +143,11 @@
   }
   function render() {
     $("#view-title").textContent=titleFor(state.view);
-    $("#view-eyebrow").textContent=state.view==="overview"?"ПАНЕЛЬ УПРАВЛЕНИЯ":["quoteRequests","inquiries","assistantInbox"].includes(state.view)?"ОБЩЕНИЕ С КЛИЕНТАМИ":state.view==="settings"?"ПАРАМЕТРЫ САЙТА":"РЕДАКТИРОВАНИЕ КОНТЕНТА";
+    $("#view-eyebrow").textContent=state.view==="overview"?"ПАНЕЛЬ УПРАВЛЕНИЯ":["quoteRequests","inquiries","assistantInbox","assistantHistory"].includes(state.view)?"ОБЩЕНИЕ С КЛИЕНТАМИ":state.view==="settings"?"ПАРАМЕТРЫ САЙТА":"РЕДАКТИРОВАНИЕ КОНТЕНТА";
     const workspace=$("#workspace");
     if(state.view==="overview")workspace.innerHTML=overview();
     else if(state.view==="assistant"){workspace.innerHTML=assistantEditor();refreshAssistantConfig();}
+    else if(state.view==="assistantHistory" && isAdmin())openAssistantHistory();
     else if(state.view==="assistantInbox"){workspace.innerHTML=inboxEditor();startOperatorRuntime();}
     else if(state.view==="quoteRequests"){loadQuoteView(state.quoteInitialReference);state.quoteInitialReference=null;}
     else if(state.view==="inquiries")openJournal();
@@ -325,7 +327,7 @@
     if(state.view==="faqs")return["",""];
     if(state.view==="documents")return{id,title:localized("Новый документ"),url:"",caption:localized("")};
     if(state.view==="partners")return{id,name:"Новый партнёр",logo:"",url:""};
-    if(state.view==="equipment")return{id,type:"",model:"Новое оборудование",manufacturer:"",description:localized(""),showOnHome:true};
+    if(state.view==="equipment")return{id,type:"",model:"Новое оборудование",manufacturer:"",image:"",caption:localized(""),description:localized(""),showOnHome:true};
     if(state.view==="images")return{id,label:"Новое изображение",selector:"",src:"",alt:localized("")};
     return records()[0]?{...blank(records()[0]),id}:{id,title:localized("Новый материал")};
   }
@@ -1059,7 +1061,9 @@
   }
   function assistantTabs(active) {
     if (isManager()) return "";
-    return '<div class="tabs assistant-tabs"><button type="button" data-action="navigate" data-view="assistant" class="'+(active==="settings"?"active":"")+'">Настройки помощника</button><button type="button" data-action="navigate" data-view="assistantKnowledge" class="'+(active==="knowledge"?"active":"")+'">База знаний и обучение</button><button type="button" data-action="navigate" data-view="assistantInbox">Диалоги с клиентами ↗</button></div>';
+    return '<div class="tabs assistant-tabs"><button type="button" data-action="navigate" data-view="assistant" class="'+(active==="settings"?"active":"")+'">Настройки помощника</button><button type="button" data-action="navigate" data-view="assistantKnowledge" class="'+(active==="knowledge"?"active":"")+'">База знаний и обучение</button>'+
+      (isAdmin()?'<button type="button" data-action="navigate" data-view="assistantHistory" class="'+(active==="history"?"active":"")+'">Диалоги с помощником</button>':"")+
+      '<button type="button" data-action="navigate" data-view="assistantInbox">Диалоги с клиентами ↗</button></div>';
   }
   function assistantTextarea(value,path,label,hint,rows) {
     const id="assistant-field-"+(++field.counter);
@@ -1076,6 +1080,151 @@
       if(!target||state.view!=="assistant")return;
       target.innerHTML='<div class="assistant-config-line"><span class="connection-dot '+(config.aiConfigured?"online":"")+'"></span><strong>'+(config.aiConfigured?"Ключ ИИ задан на сервере":"Ключ ИИ пока не задан")+'</strong></div><p class="editor-help">'+(config.aiConfigured?"Проверьте ответы помощника в тестовом диалоге на сайте.":"Для ответов ИИ задайте OPENAI_API_KEY в закрытых переменных Plesk и перезапустите приложение.")+'</p><p class="field-hint">Ключ хранится на сервере. Здесь отображается только состояние настройки.</p>';
     }catch(error){if(target&&state.view==="assistant")target.innerHTML='<p class="form-message error">'+esc(error.message)+'</p>';}
+  }
+  const assistantApi = "/api/admin/assistant/";
+  function openAssistantHistory() {
+    const workspace = $("#workspace");
+    workspace.innerHTML = assistantTabs("history")+
+      '<section id="assistant-digest" class="panel assistant-digest" aria-label="Ежедневный архив диалогов"></section>'+
+      '<section class="panel journal-panel"><form id="assistant-history-search" class="journal-filters" role="search" aria-label="Поиск диалогов с помощником">'+
+      '<label>Поиск по всей переписке<input name="q" type="search" maxlength="200" placeholder="Вопрос или фраза из ответа" autocomplete="off"></label>'+
+      '<label>Дата сообщения по Бишкеку<input name="date" type="date"></label>'+
+      '<div class="journal-controls"><button class="button primary" type="submit">Найти</button>'+
+      '<button class="button" type="reset">Сбросить</button></div></form>'+
+      '<div id="assistant-history-results" tabindex="-1"></div></section>';
+    const form = $("#assistant-history-search"), host = $("#assistant-history-results");
+    let query = "", date = "", currentRequest = 0;
+    async function loadPage(page, focus = false) {
+      const request = ++currentRequest;
+      host.innerHTML = '<p class="media-loading" role="status">Загружаем диалоги…</p>';
+      try {
+        const result = await api(assistantApi+"history?"+new URLSearchParams({q:query,date,page}));
+        if (!host.isConnected || request !== currentRequest) return;
+        const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
+        if (result.page > pages) return loadPage(pages, focus);
+        const pager = pages === 1 ? "" : '<nav class="quote-inbox-pages" aria-label="Страницы диалогов">'+
+          '<button type="button" class="button" data-page="'+(result.page-1)+'" '+(result.page===1?"disabled":"")+'>Назад</button>'+
+          '<span>Страница '+Number(result.page)+' из '+pages+'</span>'+
+          '<button type="button" class="button" data-page="'+(result.page+1)+'" '+(result.page===pages?"disabled":"")+'>Далее</button></nav>';
+        const empty = query || date ? "Совпадений нет. Измените дату или поисковый запрос." : "Здесь появятся вопросы посетителей и ответы помощника.";
+        const retention = new Intl.NumberFormat("ru-RU", {style:"unit",unit:"day",unitDisplay:"long"}).format(result.retentionDays);
+        host.innerHTML = '<div class="journal-results-heading"><h2 aria-live="polite">Диалоги · '+esc(result.total)+'</h2>'+
+          '<button class="button small" type="button" data-page="'+Number(result.page)+'">Обновить</button></div>'+
+          '<p class="muted">В списке есть и завершённые диалоги, и те, что передали специалистам. Время по Бишкеку. Срок хранения — '+esc(retention)+'.</p>'+
+          (result.conversations.map(historyEntry).join("") || '<p class="journal-empty">'+empty+'</p>')+pager;
+        for (const row of host.querySelectorAll("details")) {
+          row.addEventListener("toggle", () => {
+            if (row.open && !row.querySelector(".history-thread").hasChildNodes()) loadHistoryThread(row);
+          });
+        }
+        if (focus) host.focus();
+      } catch (error) {
+        if (host.isConnected && request === currentRequest) host.innerHTML = '<p role="alert">'+esc(error.message)+'</p>'+
+          '<button class="button" type="button" data-page="'+page+'">Повторить</button>';
+      }
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      query = form.elements.q.value.trim();
+      date = form.elements.date.value;
+      loadPage(1);
+    };
+    form.onreset = () => { query = date = ""; loadPage(1); };
+    host.onclick = event => {
+      const button = event.target.closest("[data-page]");
+      if (button) loadPage(Number(button.dataset.page), true);
+    };
+    loadDigest($("#assistant-digest"));
+    loadPage(1);
+  }
+  function historyEntry(chat) {
+    const status = chat.status==="ai" && chat.needsHuman ? "Рекомендован специалист" : conversationStatus(chat.status);
+    return '<details class="history-entry" data-id="'+esc(chat.id)+'"><summary>'+
+      '<span class="history-subject"><strong>'+esc(chat.firstQuestion || "Переписка с помощником")+'</strong>'+
+      '<small>'+journalTime(chat.updatedAt)+' · '+esc(String(chat.locale).toUpperCase())+' · Сообщений — '+esc(chat.messageCount)+'</small></span>'+
+      '<span class="journal-status">'+esc(status)+'</span></summary><div class="history-thread"></div></details>';
+  }
+  async function loadHistoryThread(row) {
+    const thread = row.querySelector(".history-thread");
+    thread.innerHTML = '<p role="status">Загружаем переписку…</p>';
+    try {
+      const {conversation} = await api(assistantApi+"conversations/"+encodeURIComponent(row.dataset.id));
+      if (!row.isConnected) return;
+      const contact = conversation.contact || {};
+      const header = ['Начало диалога '+journalTime(conversation.createdAt)];
+      if (conversation.requestedAt) header.push('Передан специалисту '+journalTime(conversation.requestedAt));
+      thread.innerHTML = '<p class="muted">'+header.join(" · ")+'</p>'+
+        conversation.messages.map(message=>operatorMessage(message,contact,true)).join("");
+    } catch (error) {
+      if (!row.isConnected) return;
+      thread.innerHTML = '<p role="alert">'+esc(error.message)+'</p><button type="button" class="button">Повторить</button>';
+      thread.querySelector("button").onclick = () => loadHistoryThread(row);
+    }
+  }
+  function digestEdited() {
+    const form = $("#assistant-digest-form");
+    if (!form) return false;
+    const {enabled, recipients} = form.elements;
+    return enabled.checked !== enabled.defaultChecked || recipients.value !== recipients.defaultValue;
+  }
+  function digestResult(run) {
+    if (!run) return '<p class="muted">Первая отправка ещё не состоялась.</p>';
+    const statuses = {sent:"Письма приняты",partial:"Часть писем не принята",failed:"Ошибка отправки",sending:"Идёт отправка",empty:"За сутки нет сообщений"};
+    const failed = ["partial","failed"].includes(run.status);
+    return '<p class="'+(failed?"form-message error":"muted")+'"><strong>'+esc(statuses[run.status] || "Последняя отправка")+'</strong>'+
+      ' · Архив за '+esc(run.date.split("-").reverse().join("."))+' · Диалогов — '+esc(run.conversationCount)+
+      ' · Принято почтовой системой — '+esc(run.accepted)+' из '+esc(run.total)+' · Обновлено '+journalTime(run.updatedAt)+'</p>';
+  }
+  async function loadDigest(panel) {
+    panel.innerHTML = '<p role="status">Загружаем настройки отправки архива…</p>';
+    try {
+      const settings = await api(assistantApi+"digest");
+      if (panel.isConnected) renderDigest(panel, settings);
+    } catch (error) {
+      if (!panel.isConnected) return;
+      panel.innerHTML = '<p role="alert">'+esc(error.message)+'</p><button type="button" class="button">Повторить</button>';
+      panel.querySelector("button").onclick = () => loadDigest(panel);
+    }
+  }
+  function renderDigest(panel, settings, saved = false) {
+    const status = !settings.scheduled ? "Автоотправка отключена на сервере" :
+      settings.enabled ? "Ежедневно в 00:10 по Бишкеку" : "Рассылка выключена";
+    panel.innerHTML = '<details '+(saved?"open":"")+'><summary><strong>Ежедневный архив всех диалогов</strong>'+
+      '<span>'+esc(status)+'</span><span class="digest-edit">Настроить рассылку</span></summary>'+
+      '<form id="assistant-digest-form" class="quote-editor"><p>Письмо содержит переписку с помощником и специалистами за предыдущие сутки. В дни без сообщений придёт отчёт с нулевым числом диалогов.</p>'+
+      '<label class="digest-enabled"><input type="checkbox" name="enabled" '+(settings.enabled?"checked":"")+'>Включить ежедневную отправку</label>'+
+      '<label>Получатели архива, по одному адресу в строке<textarea name="recipients" rows="3" autocomplete="off" autocapitalize="none" spellcheck="false">'+esc(settings.recipients.join("\n"))+'</textarea></label>'+
+      '<div class="journal-controls"><button class="button primary" type="submit">Сохранить настройки рассылки</button>'+
+      '<button class="button" type="button" data-reload>Обновить настройки и статус</button></div>'+
+      '<p role="status" class="form-message success" '+(saved?"":"hidden")+'>Настройки рассылки сохранены.</p></form></details>'+
+      digestResult(settings.lastRun);
+    const form = panel.querySelector("form"), message = form.querySelector('[role="status"]');
+    const reload = form.querySelector("[data-reload]");
+    reload.onclick = () => {
+      if (!digestEdited() || confirm("Загрузить сохранённые настройки и отменить правки рассылки?")) loadDigest(panel);
+    };
+    form.oninput = () => {
+      message.className = "form-message";
+      message.textContent = "Сохраните изменения кнопкой «Сохранить настройки рассылки».";
+      message.hidden = !digestEdited();
+    };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const recipients = form.elements.recipients.value.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
+      const body = {enabled:form.elements.enabled.checked, recipients, version:settings.version};
+      for (const field of form.elements) field.disabled = true;
+      message.hidden = true;
+      try {
+        const updated = await api(assistantApi+"digest",{method:"POST",body});
+        if (panel.isConnected) renderDigest(panel, updated, true);
+      } catch (error) {
+        if (!panel.isConnected) return;
+        for (const field of form.elements) field.disabled = false;
+        message.className = "form-message error";
+        message.textContent = error.status===409 ? "Настройки изменил другой администратор. Скопируйте свои правки и обновите настройки." : error.message;
+        message.hidden = false;
+      }
+    };
   }
   function inboxIsVisible() { return !!state.content&&state.view==="assistantInbox"&&document.visibilityState!=="hidden"; }
   function conversationStatus(status) { return({ai:"Отвечает помощник",waiting:"Ожидает специалиста",callback:"Нужен обратный звонок",active:"Специалист в диалоге",closed:"Завершён"})[status]||"Диалог"; }
@@ -1180,10 +1329,13 @@
   function operatorOwns(conversation) {
     return conversation.status==="active"&&conversation.assignedTo===state.user?.id;
   }
-  function operatorMessage(message,contact) {
-    const actor=message.actor||message.role||"system",who=({user:contact.name||"Посетитель",assistant:"Помощник SAEL",staff:"Специалист SAEL",system:"Событие"})[actor]||"Сообщение";
+  function operatorMessage(message,contact,history = false) {
+    const actor=message.actor||message.role||"system";
+    const staff = message.staffName ? "Специалист · "+message.staffName : "Специалист SAEL";
+    const who=({user:contact.name||"Посетитель",assistant:"Помощник SAEL",staff,system:"Событие"})[actor]||"Сообщение";
+    const time = history ? journalTime(message.createdAt) : '<time>'+esc(new Date(message.createdAt).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}))+'</time>';
     const sources=Array.isArray(message.sources)?message.sources.filter(source=>safeUrl(source.url,true)).map(source=>'<a href="'+esc(safeUrl(source.url,true))+'" target="_blank" rel="noopener noreferrer">'+esc(local(source.title)||"Источник")+' ↗</a>').join(""):"";
-    return '<article class="operator-message operator-message-'+esc(["user","assistant","staff","system"].includes(actor)?actor:"system")+'"><div class="operator-message-meta"><strong>'+esc(who)+'</strong><time>'+esc(new Date(message.createdAt).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}))+'</time></div><p>'+esc(message.text)+'</p>'+(sources?'<div class="operator-message-sources">'+sources+'</div>':"")+'</article>';
+    return '<article class="operator-message operator-message-'+esc(["user","assistant","staff","system"].includes(actor)?actor:"system")+'"><div class="operator-message-meta"><strong>'+esc(who)+'</strong>'+time+'</div><p>'+esc(message.text)+'</p>'+(sources?'<div class="operator-message-sources">'+sources+'</div>':"")+'</article>';
   }
   function renderConversation(conversation) {
     const host=$("#operator-conversation");if(!host||state.inboxSelectedId!==conversation.id)return;
@@ -1448,13 +1600,13 @@
     catch(error){message.textContent=error.message;message.className="form-message error";message.hidden=false;}
   });
   $("#logout-button").addEventListener("click",async()=>{
-    if(state.dirty&&!confirm("Выйти без сохранения изменений?"))return;
+    if((state.dirty||digestEdited())&&!confirm("Выйти без сохранения изменений?"))return;
     stopOperatorRuntime(false);
     try{await api("/api/admin/logout",{method:"POST",body:{}});$("#account-dialog").close();state.content=null;state.csrf="";state.dirty=false;showAuth({setupRequired:false});}catch(error){toast(error.message,true);}
   });
   $("#account-dialog").addEventListener("close",()=>{state.totpSecret=null;state.totpUrl=null;$("#totp-section")?.replaceChildren();});
   document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"&&state.content){event.preventDefault();save();}if(event.key==="Escape")closeSidebar();});
-  window.addEventListener("beforeunload",event=>{if(state.dirty){event.preventDefault();event.returnValue="";}});
+  window.addEventListener("beforeunload",event=>{if(state.dirty||digestEdited()){event.preventDefault();event.returnValue="";}});
   window.addEventListener("resize",()=>{if(window.innerWidth>760)closeSidebar();});
   async function boot(){try{const session=await api("/api/admin/session");if(session.authenticated)await enterApp(session);else showAuth(session);}catch(error){$("#boot-screen").innerHTML='<span class="brand-mark"><img src="/assets/sael-logo-mark.svg" alt="SAEL"></span><p>'+esc(error.message)+'</p><p>Проверьте, что сайт запущен через server.js, затем обновите страницу.</p>';}}
   boot();

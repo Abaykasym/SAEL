@@ -1,6 +1,7 @@
 "use strict";
 
 const { servicePriceAnswers } = require("./assistant-service-prices");
+const { stripStandardModifiers } = require("./assistant-client-questions");
 
 // These identify a visitor's subject. Every answer, method, price and source
 // is resolved separately from the current published records in their language.
@@ -57,8 +58,8 @@ function namedService(question, docs) {
   if (/\bicp[\s-]?(?:ms|aes|oes)\b/iu.test(lower) && /(?:руд[аеуы]?|пород|керн|\bores?\b|\brock|\bcore|кенди)/iu.test(lower)) return "multi-element";
   return null;
 }
-const price = /прайс|стоимост|расцен|цен[аыуе]|стои[тм]|стоят|почем|\bprices?\b|\bcosts?\b|pricing|how much(?!\s+(?:sample|material|water|soil))|баасы|баа(?:сы|лар)?(?:н|га)?(?:ы|да)?\b|канча\s+турат/iu;
-const deadline = /срок|срочн|сколько\s+(?:рабочих\s+)?(?:дн|день|час|времени)|как\s+(?:долго|быстро)|когда.{0,45}(?:готов|результат|получ|заверш)|через\s+(?:сколько|недел|день)|how (?:long|soon|quickly)|turnaround|deadline|urgent|when.{0,40}(?:ready|results?|receive)|мөөнөт|убакыт|качан.{0,40}(?:даяр|жыйынтык|алам)|канча\s+күн/iu;
+const price = /прайс|стоимост|расцен|цен[аыуе]|стои[тм]|стоят|почем|\bprices?\b|\bcosts?\b|pricing|how much(?!\s+(?:sample|material|water|soil|time))|баасы|баа(?:сы|лар)?(?:н|га)?(?:ы|да)?\b|канча\s+турат/iu;
+const deadline = /срок|срочн|(?:сколько|количество|кол[- ]?во)\s+(?:рабочих\s+)?(?:дн|день|час|времени|ждать)|как\s+(?:долго|быстро)|когда.{0,45}(?:готов|результат|получ|заверш|выполн)|через\s+(?:сколько|недел|день)|how (?:long|soon|quickly|much time)|(?:how many|number of) (?:(?:working|business) )?days|turn[ -]?around|deadline|urgent|when.{0,40}(?:ready|results?|receive|complete)|мөөнөт|убакыт|качан.{0,40}(?:даяр|жыйынтык|алам)|канча\s+(?:жумуш\s+)?к[үу]н/iu;
 const specimens = /(?:каки[ехм]|какую|какой|какого|какая|тип|вид|каков).{0,40}(?:проб[а-я]*|образ[а-я]*|материал|сырь[ея])|(?:принима|при[её]м|передать|подойдут|подходит).{0,40}(?:проб|образ|материал)|(?:проб[а-я]*|образ[а-я]*|материал).{0,35}(?:принима|при[её]м|передать|подойдут|можно\s+(?:сдать|прислать))|\b(?:what|which|accept).{0,35}\b(?:materials?|samples?|specimens?|matrices|ores?)\b|\b(?:samples?|materials?).{0,25}\b(?:accept|submit|send|suitable)\b|(?:кандай|кайсы).{0,35}(?:үлгү|материал)|(?:үлгү|материал).{0,30}(?:кабыл|өткөр|жөнөт)/iu;
 const methodology = /метод|методик|способ|процесс|этап[а-я]*|как\s+(?:(?:вы|у\s+вас)\s+)?(?:провод|проход|дела|выполн|выпол|исслед|анализ|определ|измер|готов|подготавлива|осуществля|организ)|\bmethods?\b|\bhow\s+(?:do|does|are|is|will|would)|\bprocedures?\b|\bprocess\b|кантип|ыкма|усул|кандай жүргүз/iu;
 const asksAmount = /объем|масса|массу|сколько.{0,16}(?:грамм|килограмм|литр)|how much (?:sample|material|water|soil)|volume|quantity|көлөм|масса/iu;
@@ -72,9 +73,17 @@ function facet(question) {
   return null;
 }
 const followupWords = /^(?:а|и|по|у|за|в|до|из|на|от|вы|это|эт\p{L}*|тот|так\p{L}*|же|сам\p{L}*|потом|можно|ли|примерно|мне|его|ее|он[аои]?|они|мог\p{L}*|мо[ей]|там|для|тогда|ваш\p{L}*|необходим\p{L}*|нуж\p{L}*|сколько|стои\p{L}*|цена|цены|каки\p{L}*|како\p{L}*|кака\p{L}*|каку\p{L}*|когда|как|срок\p{L}*|заним\p{L}*|займ\p{L}*|времен\p{L}*|дн\p{L}*|д[её]нь|долго|быстро|рабоч\p{L}*|готов\p{L}*|буд\p{L}*|стоимост\p{L}*|обойд\p{L}*|получ\p{L}*|перед\p{L}*|результат\p{L}*|ответ\p{L}*|испытани\p{L}*|услуг\p{L}*|выполн\p{L}*|провод\p{L}*|проход\p{L}*|анализ\p{L}*|расцен\p{L}*|исследов\p{L}*|метод\p{L}*|проб(?:а|ы|у|е|ам|ами|ах)?|образ(?:ец|ц\p{L}*)|материал\p{L}*|принима\p{L}*|применя\p{L}*|требу\p{L}*|расскажите|скажите|подскажите|пожалуйста|and|also|so|what|which|the|is|are|a|an|my|can|could|about|for|in|it|that|this|these|those|its|how|much|long|soon|does|do|would|will|you|your|use|used|price|costs?|costing|pricing|turnaround|time|days?|take|when|receive|results?|ready|get|samples?|materials?|methods?|accepted?|accept|work|analysis|analy[sz]ed|perform\p{L}*|test\p{L}*|please|ал|анда|жана|кандай|кайсы|канча|кантип|баа\p{L}*|мөөнөт\p{L}*|качан|турат|үлгү\p{L}*|ыкма\p{L}*|усул\p{L}*|жыйынтык\p{L}*|талд\p{L}*|кабыл|ал(?!тын)\p{L}*|убакыт\p{L}*|жүргүз\p{L}*|сыноо\p{L}*|созул\p{L}*|үчүн|керек)$/u;
+const turnaroundWords = [
+  /^(?:я|мы|моего|примерн\p{L}*|приблизительн\p{L}*|ориентировочн\p{L}*|средн\p{L}*|обычно|количество|кол|во|заказ(?:а|у|ов|ы)?|контракт\p{L}*|договор\p{L}*|ждать|ожидать|потребуется|дела\p{L}*|час\p{L}*|уходит|уйдет|придут|придет)$/u,
+  /^(?:many|working|business|orders?|complete[ds]?|process|takes|usually|be|need|under|contract|roughly|approximately|average|number|of|per|deadline|turn|around|lab)$/u,
+  /^(?:к[үу]н\p{L}*|жумуш|буйрутма\p{L}*|буюртма\p{L}*|аткар\p{L}*|болжол\p{L}*|менен|келишим\p{L}*|боюнча)$/u
+];
+function isTurnaroundWord(word) { return turnaroundWords.some(pattern => pattern.test(word)); }
 function isFollowup(question) {
   const terms = words(question);
-  return !!facet(question) && terms.length <= 18 && terms.every(word => followupWords.test(word) || followupExtras.test(word));
+  const intent = facet(question);
+  return !!intent && terms.length <= 18 && terms.every(word =>
+    followupWords.test(word) || followupExtras.test(word) || (intent === "deadline" && isTurnaroundWord(word)));
 }
 const followupExtras = /^(?:через|отчет\p{L}*|протокол\p{L}*|i|we|at|carry|carried|out|done|been|to|reports?|timeframes?|шарт|талап|кылынат|жасалат|өтөт|бул|мындай|ушундай|буга|ага|анын|мунун|эми|болот|кетет|даяр|даярдалат|бүтөт|күндө|жыйынтыг\p{L}*|кандайча)$/u;
 const sampleWeight = /(?<![\p{L}\d.,])\d+(?:[.,]\d+)?\s*(?:кг|г|килограмм(?:а|ов)?|грамм(?:а|ов)?|kg|g)(?![\p{L}\d])/iu;
@@ -157,8 +166,8 @@ function retrieveService({content, question, locale, docs, conversation, tokens}
   if (intent === "price") {
     const activeWeight = weight || prior?.weight;
     const previousSubject = prior ? words(activeWeight ? subject.replace(sampleWeight, "") : subject)
-      .filter(word => !followupWords.test(word) && !followupExtras.test(word) && !genericTechnical.test(word) && !methodGrammar.test(word)).join(" ") : "";
-    const priceQuestion = [previousSubject, activeWeight, weight ? "" : question].filter(Boolean).join(" ");
+      .filter(word => !followupWords.test(word) && !followupExtras.test(word) && !isTurnaroundWord(word) && !genericTechnical.test(word) && !methodGrammar.test(word)).join(" ") : "";
+    const priceQuestion = stripStandardModifiers([previousSubject, activeWeight, weight ? "" : question].filter(Boolean).join(" "));
     return servicePriceAnswers({content, docs, serviceId, question: priceQuestion, locale});
   }
   if (intent === "deadline") {
@@ -196,5 +205,5 @@ function turnaroundFaq(docs) {
   return docs.find(doc => doc.kind === "faq" && deadline.test(doc.title) && !/срочн|urgent|шашылыш/iu.test(doc.title));
 }
 
-module.exports = { retrieveService };
+module.exports = { retrieveService, deadline };
 

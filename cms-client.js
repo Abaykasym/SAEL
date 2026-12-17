@@ -353,7 +353,7 @@
         const src = safeUrl(item.image, true);
         if (src) {
           const image = element("img", "equipment-photo");
-          image.alt = "";
+          image.alt = [item.type !== item.model && item.type, stockNames[item.model]?.[locale] || item.model].filter(Boolean).join(" · ");
           image.loading = "lazy";
           image.decoding = "async";
           if (src === "assets/source-sael/photos/zetium-minerals.webp") {
@@ -365,6 +365,11 @@
           }
           image.src = src;
           card.append(image);
+          const credit = localeText(item.caption, locale);
+          if (credit) {
+            if (item.id === "equipment-7") image.alt = credit;
+            card.append(element("span", "equipment-caption", credit));
+          }
         }
         cards.append(card);
       }

@@ -4764,7 +4764,7 @@
           ],
           [
             "Каковы сроки анализа воды?",
-            "Срок зависит от выбранных показателей и загрузки лаборатории. Укажите нужные показатели, количество проб воды и желаемую дату при запросе коммерческого предложения. Лаборатория подтвердит срок для вашего заказа."
+            "По контракту срок выполнения анализа воды — 14 рабочих дней. В остальных случаях сроки согласуются индивидуально. Срочное выполнение возможно и оплачивается по специальным тарифам. В заявке укажите нужные показатели, количество проб воды и желаемую дату."
           ]
         ]
       },
@@ -4870,7 +4870,7 @@
           ],
           [
             "Суунун анализи канча убакытка созулат?",
-            "Мөөнөт тандалган көрсөткүчтөргө жана лабораториянын иш жүгүнө жараша болот. Коммерциялык сунуш сураганда кайсы көрсөткүчтөр керектигин, суу үлгүлөрүнүн санын жана жыйынтыкты качан алгыңыз келерин көрсөтүңүз. Лаборатория буйрутмаңыздын мөөнөтүн тактап берет."
+            "Келишим боюнча сууну талдоо мөөнөтү — 14 жумуш күнү. Башка учурларда мөөнөт ар бир кардар менен өзүнчө макулдашылат. Шашылыш талдоо үчүн атайын тарифтер боюнча акы алынат. Өтүнмөдө керектүү көрсөткүчтөрдү, суу үлгүлөрүнүн санын жана жыйынтык кайсы күнгө керек экенин көрсөтүңүз."
           ]
         ]
       },
@@ -4976,7 +4976,7 @@
           ],
           [
             "How long does a water test take?",
-            "Turnaround depends on the parameters requested and the laboratory’s workload. When requesting a quotation, give the parameters, the number of water samples and the date by which you need the results. The laboratory will confirm the turnaround for your order."
+            "The contractual turnaround time for water testing is 14 working days. For other orders, we agree on the timeframe individually. Rush service is available at special rates. Include the parameters, number of water samples and preferred date in your request."
           ]
         ]
       }
@@ -5502,11 +5502,11 @@
       ],
       [
         "Сколько времени занимает анализ?",
-        "Срок зависит от выбранного пакета и загрузки лаборатории. Подтвердите срок при запросе коммерческого предложения."
+        "По контракту срок выполнения заказа — 14 рабочих дней. В остальных случаях сроки согласуются индивидуально. Срочное выполнение возможно и оплачивается по специальным тарифам."
       ],
       [
         "Можно ли получить срочный анализ?",
-        "Возможность и условия срочного выполнения согласуются для конкретной задачи."
+        "Да, срочные заказы выполняем по специальным тарифам. Срок и стоимость согласуем индивидуально. Укажите желаемую дату в заявке на коммерческое предложение."
       ],
       [
         "Как формируется стоимость?",
@@ -5524,11 +5524,11 @@
       ],
       [
         "Анализ канча убакытка созулат?",
-        "Мөөнөт тандалган пакетке жана лабораториянын жүктөмүнө жараша болот. Суроо бергенде мөөнөттү тактаңыз."
+        "Келишим боюнча буйрутманы аткаруу мөөнөтү — 14 жумуш күнү. Башка учурларда мөөнөт ар бир кардар менен өзүнчө макулдашылат. Буйрутманы шашылыш аткарууга болот. Ал үчүн атайын тарифтер боюнча акы алынат."
       ],
       [
         "Шашылыш анализ мүмкүнбү?",
-        "Шашылыш аткаруунун мүмкүнчүлүгү жана шарттары ар бир тапшырма үчүн макулдашылат."
+        "Ооба, шашылыш талдоо үчүн атайын тарифтер боюнча акы алынат. Мөөнөтү менен баасы өзүнчө макулдашылат. Коммерциялык сунуш сураганда жыйынтык кайсы күнгө керек экенин көрсөтүңүз."
       ],
       [
         "Баасы кантип эсептелет?",
@@ -5546,11 +5546,11 @@
       ],
       [
         "How long does analysis take?",
-        "Turnaround depends on the selected package and laboratory workload. Confirm it when requesting a quotation."
+        "The contractual turnaround time is 14 working days. For other orders, we agree on the timeframe individually. Rush service is available at special rates."
       ],
       [
         "Can urgent analysis be arranged?",
-        "Urgent turnaround and conditions are confirmed for each specific request."
+        "Yes, urgent testing is available at special rates. We agree on the turnaround time and cost for each order. Include your preferred date in your quotation request."
       ],
       [
         "How is the price calculated?",
@@ -6474,7 +6474,8 @@
         "kg": "Масс-спектрометрдик детектор менен жабдылган газ хроматографы айлана-чөйрөдөн алынган үлгүлөрдү талдоо үчүн колдонулат.",
         "en": "The gas chromatograph with a mass spectrometric detector is used to analyse environmental samples."
       },
-      "showOnHome": true
+      "showOnHome": true,
+      "image": "assets/equipment/gc-ms-perkinelmer.webp"
     },
     {
       "id": "equipment-millipore",
@@ -6499,7 +6500,8 @@
         "kg": "Outotec жана Denver лабораториялык флотациялык машиналары руданын байытылуусун сыноо жана флотациялык концентраттарды алуу үчүн колдонулат.",
         "en": "Outotec and Denver laboratory flotation machines are used to test ore amenability to flotation and produce flotation concentrates."
       },
-      "showOnHome": true
+      "showOnHome": true,
+      "image": "assets/equipment/outotec.webp"
     },
     {
       "id": "equipment-knelson",
@@ -6511,7 +6513,8 @@
         "kg": "Кнельсон борбордон четтөөчү концентратору руданы гравитациялык байытуу сыноолорунда оор минералдарды бөлүп алуу үчүн колдонулат.",
         "en": "The Knelson centrifugal concentrator separates heavy minerals during gravity concentration tests on ore samples."
       },
-      "showOnHome": true
+      "showOnHome": true,
+      "image": "assets/equipment/knelson.webp"
     },
     {
       "id": "equipment-2",
@@ -6523,7 +6526,8 @@
         "kg": "Көп элементтүү талдоо",
         "en": "Multi-element analysis"
       },
-      "showOnHome": true
+      "showOnHome": true,
+      "image": "assets/equipment/agilent-icp-oes.webp"
     },
     {
       "id": "equipment-4",
@@ -6535,7 +6539,8 @@
         "kg": "Из камтууларды талдоо",
         "en": "Trace element analysis"
       },
-      "showOnHome": true
+      "showOnHome": true,
+      "image": "assets/equipment/agilent-7800.webp"
     },
     {
       "id": "equipment-6",
@@ -6547,7 +6552,8 @@
         "kg": "Металлдарды аныктоо",
         "en": "Metals determination"
       },
-      "showOnHome": false
+      "showOnHome": false,
+      "image": "assets/equipment/agilent-240aa.webp"
     },
     {
       "id": "equipment-7",
@@ -6559,7 +6565,13 @@
         "kg": "Лабораториялык талдоо",
         "en": "Laboratory analysis"
       },
-      "showOnHome": false
+      "showOnHome": false,
+      "image": "assets/equipment/leco-lab.webp",
+      "caption": {
+        "ru": "Зал анализаторов LECO в SAEL",
+        "kg": "SAEL лабораториясындагы LECO анализаторлор залы",
+        "en": "LECO instrument room at SAEL"
+      }
     },
     {
       "id": "equipment-8",
@@ -6571,7 +6583,13 @@
         "kg": "Иондорду талдоо",
         "en": "Ion analysis"
       },
-      "showOnHome": false
+      "showOnHome": false,
+      "image": "assets/equipment/product-dionex-ics-1000.webp",
+      "caption": {
+        "ru": "Фото Thermo Fisher Scientific",
+        "kg": "Сүрөт Thermo Fisher Scientific компаниясынан",
+        "en": "Photo by Thermo Fisher Scientific"
+      }
     },
     {
       "id": "equipment-9",
@@ -6583,7 +6601,13 @@
         "kg": "Экологиялык изилдөөлөр",
         "en": "Environmental analysis"
       },
-      "showOnHome": false
+      "showOnHome": false,
+      "image": "assets/equipment/product-hach.webp",
+      "caption": {
+        "ru": "Пример спектрофотометра Hach · фото Hach",
+        "kg": "Hach спектрофотометринин үлгүсү · сүрөт Hach компаниясынан",
+        "en": "Example spectrophotometer · photo by Hach"
+      }
     },
     {
       "id": "equipment-10",
@@ -6595,7 +6619,8 @@
         "kg": "Үлгүлөрдү таразага тартуу",
         "en": "Sample weighing"
       },
-      "showOnHome": false
+      "showOnHome": false,
+      "image": "assets/equipment/balance.webp"
     }
   ],
   "images": [

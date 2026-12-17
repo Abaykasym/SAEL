@@ -270,7 +270,8 @@ for (const [locale, groups] of Object.entries(conversations)) {
             assert(reply.sources.some(source => source.url.includes("#faq")) || citesService(reply, service));
             assert.match(reply.text, expected.deadline);
             assert.match(reply.text, /confirm|depend|agree|такта|ыраст|макулдаш|жараша/iu);
-            assert.doesNotMatch(reply.text, /\d+\s*(?:(?:рабочих|business)\s+)?(?:days?|hours?|күн|саат)(?!\p{L})/iu);
+            assert.match(reply.text, locale === "en" ? /14 working days/iu : /14 жумуш күнү/iu);
+            assert.match(reply.text, locale === "en" ? /special rates/iu : /атайын тариф/iu);
             return;
           }
           assert(citesService(reply, service), reply.text);

@@ -85,6 +85,86 @@ function scenario(name, verify) {
   });
 }
 
+scenario("equipment photos load on the home page and full inventory in each language", async ({ profile, visit }) => {
+  const browser = await profile("equipment");
+  const page = await browser.newPage();
+  for (const [lang, width] of [["ru", 1440], ["kg", 360], ["en", 768]]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [suffix, count] of [["", 7], ["about/", 12]]) {
+      await visit(page, "/" + lang + "/" + suffix + "#equipment");
+      const photos = page.locator("#equipment .equipment-photo");
+      await photos.nth(count - 1).waitFor();
+      assert.equal(await photos.count(), count);
+      const loaded = await photos.evaluateAll(async images => Promise.all(images.map(async image => {
+        image.loading = "eager";
+        await image.decode();
+        const box = image.getBoundingClientRect();
+        return Boolean(image.alt && image.naturalWidth >= 320 && box.width > 120 && box.height > 100
+          && box.left >= 0 && box.right <= window.innerWidth + 1);
+      })));
+      assert(loaded.every(Boolean), lang + suffix + " " + JSON.stringify(loaded));
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      if (process.env.SAEL_SCREENSHOTS && lang === "ru") await page.locator("#equipment").screenshot({
+        path: path.join(process.env.SAEL_SCREENSHOTS, suffix ? "inventory.png" : "home.png")
+      });
+    }
+  }
+});
+
+scenario("an administrator can find a closed assistant conversation and save the daily mailing list", async ({ origin, profile, visit, token, password }) => {
+  const visitor = await profile("assistant-customer");
+  const page = await visitor.newPage();
+  await visit(page, "/ru/");
+  await page.locator(".sael-assistant-launcher").click();
+  await page.locator(".sael-assistant-message-consent input").check();
+  const question = "примерное количество дней на заказ";
+  await page.locator("#sael-assistant-input").fill(question);
+  await page.locator(".sael-assistant-compose button[type=submit]").click();
+  await page.locator(".sael-assistant-log").getByText(/14 рабочих дней/).waitFor({timeout:12000});
+  const session = await (await visitor.request.get(origin + "/api/assistant/session")).json();
+  const close = await visitor.request.post(origin + "/api/assistant/conversations/" + session.conversation.id + "/close", {
+    headers: {Origin:origin}, data:{}
+  });
+  assert.equal(close.status(), 200);
+  const admin = await profile("assistant-admin");
+  const setup = await admin.request.post(origin + "/api/admin/setup", {
+    headers: {Origin:origin}, data:{token, username:"qaowner", password}
+  });
+  assert.equal(setup.status(), 200);
+  const panel = await admin.newPage();
+  panel.setDefaultTimeout(10000);
+  await panel.goto(origin + "/admin");
+  await panel.locator('#sidebar-nav [data-view="assistantHistory"]').click();
+  const results = panel.locator("#assistant-history-results");
+  await results.getByText(question).click();
+  await results.locator(".history-thread").getByText(/14 рабочих дней/).waitFor();
+  const search = panel.locator("#assistant-history-search");
+  await search.locator("[name=q]").fill("невстречающееся");
+  await search.locator("button[type=submit]").click();
+  await results.getByText(/Совпадений нет/).waitFor();
+  await search.locator("[name=q]").fill("14 рабочих");
+  await search.locator("button[type=submit]").click();
+  await results.getByText(question).waitFor();
+  await panel.locator("#assistant-digest summary").click();
+  const form = panel.locator("#assistant-digest-form");
+  const addresses = "email1@example.org\nemail2@example.org";
+  await form.locator("[name=enabled]").check();
+  await form.locator("textarea").fill(addresses);
+  await form.locator("button[type=submit]").click();
+  await form.getByText(/Настройки рассылки сохранены/).waitFor();
+  await panel.reload();
+  await panel.locator('#sidebar-nav [data-view="assistant"]').click();
+  await panel.locator('#workspace [data-view="assistantHistory"]').click();
+  await panel.locator("#assistant-digest summary").click();
+  assert.equal(await form.locator("textarea").inputValue(), addresses);
+  await results.getByText(question).click();
+  await results.locator(".history-thread").getByText(/14 рабочих дней/).waitFor();
+  for (const width of [1280,390,360]) {
+    await panel.setViewportSize({width,height:800});
+    assert(await panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "history overflow at " + width);
+  }
+});
+
 scenario("visitors resume one conversation across translated pages, tabs and Chrome restarts", async ({ origin, profile, visit, openChat, history, session, token, password }) => {
   let ctx = await profile("returning");
   const page = await ctx.newPage();

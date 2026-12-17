@@ -6,7 +6,7 @@ const englishVocabulary = (
   "sample samples sampling preparation shipment shipping packaging container bottle " +
   "results report quotation quote request attach attachment specialist urgent turnaround " +
   "laboratory analysis testing water payment price pricing hours address inspection " +
-  "flotation methods international internationally country schedule deadline receive " +
+  "flotation methods international internationally country schedule deadline receive days order " +
   "gold silver metals dissolved assay assays"
 ).split(" ");
 const russianVocabulary = (
@@ -16,7 +16,7 @@ const russianVocabulary = (
   "металлы металлов металлам металлами металлах растворённые растворённых растворенные растворенных " +
   "флотация флотации флотацию флотационный флотационные флотационных флотационного флотационная флотационное " +
   "инспекция инспекцию металлургия металлургии многоэлементный многоэлементного вода воды воду воде " +
-  "стоимость сколько стоит сроки срокам сроках срочно срочный срочного срочные " +
+  "стоимость сколько стоит сроки срокам сроках срочно срочный срочного срочные количество дней заказ заказа " +
   "результат результаты результата результатов результатам результатами отчёт отчет " +
   "получить запросить прикрепить отправить отправка доставка бутылка бутылку упаковка упаковку " +
   "график работы работаете специалист специалиста специалисту специалистом специалистами " +
@@ -93,7 +93,7 @@ function detectLanguage(value) {
   if (commonWords.ru.test(value)) return "ru";
   if (commonWords.en.test(value)) return "en";
   const words = value.toLowerCase().split(/[^\p{L}]+/u);
-  if (words.some(word => /^(?:стоит|результаты|получить|срочно|работаете|специалистом|стоимость)$/u.test(word))) return "ru";
+  if (words.some(word => /^(?:стоит|результаты|получить|срочно|работаете|специалистом|стоимость|количество|дней|заказ|заказа)$/u.test(word))) return "ru";
   if (words.some(word => englishVocabulary.includes(word))) return "en";
   return null;
 }

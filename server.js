@@ -26,7 +26,15 @@ const { createAnswerer } = require("./assistant-ai");
 const { createPublicPages } = require("./public-pages");
 const templatesDir = path.join(ROOT,"templates");
 const handlePublicPage = createPublicPages(fs.existsSync(templatesDir) ? templatesDir : PUBLIC_ROOT, cms.readSnapshot);
-const assistant = createAssistant({root:ROOT,quoteStore,getContent:cms.readSnapshot,authorizeAdmin:cms.authorizeAdmin,filterLivePresence:cms.filterLivePresence,answer:createAnswerer({root:ROOT}),aiConfigured:()=>!!process.env.OPENAI_API_KEY,notify:notifyAssistantHandoff});
+const digestScheduled = process.env.ASSISTANT_DIGEST_SCHEDULE
+  ? process.env.ASSISTANT_DIGEST_SCHEDULE === "true"
+  : process.env.NODE_ENV === "production";
+const assistant = createAssistant({
+  root: ROOT, quoteStore, getContent: cms.readSnapshot, authorizeAdmin: cms.authorizeAdmin,
+  filterLivePresence: cms.filterLivePresence, answer: createAnswerer({root:ROOT}),
+  aiConfigured: () => !!process.env.OPENAI_API_KEY, notify: notifyAssistantHandoff,
+  digestScheduled, sendDigest: message => sendSupportMail(message, mailConfiguration)
+});
 const inquiryJournal = createInquiryJournal({ quoteStore, cms, assistant });
 const PORT = Number(process.env.PORT || 8020);
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -76,6 +84,10 @@ const PUBLIC_FILES = new Map([
   ["/assets/source-sael/photos/multi-element.jpg", ["assets/source-sael/photos/multi-element.jpg", "image/jpeg"]],
   ["/assets/source-sael/photos/zetium-minerals.webp", ["assets/source-sael/photos/zetium-minerals.webp", "image/webp"]],
   ["/assets/source-sael/photos/merck-millipore.webp", ["assets/source-sael/photos/merck-millipore.webp", "image/webp"]],
+  ...[
+    "gc-ms-perkinelmer", "outotec", "knelson", "agilent-icp-oes", "agilent-7800",
+    "agilent-240aa", "leco-lab", "product-dionex-ics-1000", "product-hach", "balance"
+  ].map(name => ["/assets/equipment/" + name + ".webp", ["assets/equipment/" + name + ".webp", "image/webp"]]),
   ["/assets/source-sael/photos/metallurgy.jpg", ["assets/source-sael/photos/metallurgy.jpg", "image/jpeg"]],
   ["/assets/source-sael/photos/environment.jpg", ["assets/source-sael/photos/environment.jpg", "image/jpeg"]],
   ["/assets/source-sael/photos/inspection.jpg", ["assets/source-sael/photos/inspection.jpg", "image/jpeg"]],
@@ -548,4 +560,27 @@ const server = http.createServer(async (req, res) => {
 
 server.headersTimeout = 15000;
 server.requestTimeout = 30000;
-server.listen(PORT, process.env.SAEL_BIND_HOST || undefined, () => console.log(`SAEL site listening on http://localhost:${server.address().port}`));
+async function dispatchArchives() {
+  try {
+    return await assistant.runDailyDigest();
+  } catch (error) {
+    console.error("assistant_digest_unavailable", error.code || error.name);
+    return false;
+  }
+}
+
+if (process.argv.includes("--daily-digest")) {
+  dispatchArchives().then(ok => {
+    assistant.close();
+    process.exitCode = ok ? 0 : 1;
+    console.log(ok ? "SAEL digest check completed" : "SAEL digest delivery incomplete");
+  });
+} else {
+  server.listen(PORT, process.env.SAEL_BIND_HOST || undefined, () => console.log(`SAEL site listening on http://localhost:${server.address().port}`));
+  if (digestScheduled) {
+    void dispatchArchives();
+    const timer = setInterval(dispatchArchives, 60000);
+    timer.unref();
+    server.on("close", () => clearInterval(timer));
+  }
+}

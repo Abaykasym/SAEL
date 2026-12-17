@@ -1,8 +1,13 @@
 "use strict";
 
+const { bareCostQuestion } = require("./assistant-scope");
+
 const international = /(?:из\s+другой\s+страны|из[ -]за\s+(?:границы|рубежа)|международн|another\s+country|other\s+countries|international(?:ly)?|abroad|башка\s+өлкө|чет\s+өлкө|эл\s+аралык)/iu;
 const shipping = /(?:отправ|достав|пересыл|ship|send|deliver|жөнөт|жеткир)/iu;
-const urgent = /(?:срочн|ускоренн|urgent|expedit|rush|шашылыш|тездет)/iu;
+const urgent = /(?<!\p{L})(?:срочн|ускоренн|urgent|expedit|rush\b|шашылыш|тездет)/iu;
+const standard = /(?<!\p{L})(?:не\s*срочн\p{L}*|без\s+срочности|(?:non|not|no)[ -]+(?:urgent|rush)|шашылыш\s+эмес)(?!\p{L})/giu;
+function stripStandardModifiers(text) { return text.replace(standard, " "); }
+function asksForRush(text) { return urgent.test(stripStandardModifiers(text)); }
 const water = /(?:вод[аеыуой]|\bwater\b|суу)/iu;
 const container = /(?:тар[аыуе]|бутыл|емкост|bottles?|containers?|идиш|бөтөлкө)/iu;
 const quote = /(?:коммерческ\p{L}*\s+предлож|(?<![\p{L}\p{N}])кп(?![\p{L}\p{N}])|\bquote\b|quotation|commercial\s+proposal|коммерциялык\s+сунуш)/iu;
@@ -19,7 +24,7 @@ function response(doc, text, needsHuman = false) {
   return doc && text ? [{ ...doc, kind: "answer", text, answerText: text, score: 100, needsHuman }] : [];
 }
 
-function retrieveClientQuestion(content, question, locale, docs) {
+function retrieveClientQuestion(content, question, locale, docs, conversation) {
   const text = question.toLowerCase().replace(/ё/g, "е");
   if (water.test(text) && container.test(text)) {
     const service = docs.find(doc => doc.id === "service-environment");
@@ -37,7 +42,11 @@ function retrieveClientQuestion(content, question, locale, docs) {
     const instructions = [copy?.["quote.body"], copy?.["form.fileNote"]].filter(value => typeof value === "string" && value && form.text.includes(value));
     return response(form, [openForm[locale].replace("%s", form.title), ...instructions].join(" "));
   }
-  if (urgent.test(text) && !/(?:цен|стои|сколько|price|cost|surcharge|how much|баа|канча)/iu.test(text)) {
+  // The public price list contains standard rates only. A follow-up about
+  // the cost of a rush order must not silently quote a standard test price.
+  const turns = (conversation?.messages || []).filter(turn => (turn.actor || turn.role) === "user");
+  const previous = turns.at(-1)?.text === question ? turns.at(-2) : turns.at(-1);
+  if (asksForRush(text) || (bareCostQuestion.test(text) && asksForRush(previous?.text || ""))) {
     const faq = docs.find(doc => doc.kind === "faq" && urgent.test(doc.title));
     return response(faq, faq?.text, true);
   }
@@ -57,4 +66,4 @@ function retrieveClientQuestion(content, question, locale, docs) {
   return null;
 }
 
-module.exports = { retrieveClientQuestion };
+module.exports = { retrieveClientQuestion, stripStandardModifiers };
