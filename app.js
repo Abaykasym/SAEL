@@ -235,6 +235,24 @@ const equipmentCatalog = [
     "image": "assets/equipment/knelson.webp"
   },
   {
+    "id": "equipment-bottle-roller",
+    "type": "BR",
+    "model": "Бутылочный агитатор",
+    "manufacturer": "",
+    "description": {
+      "ru": "Лабораторная установка для проведения испытаний на агитационное выщелачивание руд и концентратов. Применяется для оценки извлекаемости золота, изучения кинетики выщелачивания и определения оптимальных технологических параметров.",
+      "kg": "Рудалар менен концентраттарды аралаштырып эритүү боюнча сыноолорго арналган лабораториялык жабдуу. Анын жардамы менен алтындын канча бөлүгүн бөлүп алууга болорун баалап, эритүү кинетикасын изилдешет жана процесстин оптималдуу шарттарын аныкташат.",
+      "en": "This laboratory unit is used for agitated leaching tests on ores and concentrates. It helps assess gold recovery, study leaching kinetics and determine optimal process conditions."
+    },
+    "showOnHome": true,
+    "image": "assets/equipment/bottle-roller.webp",
+    "caption": {
+      "ru": "Bottle Roller · Металлургические испытания",
+      "kg": "Bottle Roller · Металлургиялык сыноолор",
+      "en": "Metallurgical testing"
+    }
+  },
+  {
     "id": "equipment-2",
     "type": "ICP-AES",
     "model": "Agilent 5110",
@@ -627,7 +645,7 @@ function renderPrice() {
 function renderSearchResults() {
  const input=document.getElementById("site-search"),target=document.getElementById("search-results");if(!target)return;
  const q=input?input.value.trim().toLowerCase():"",content=window.saelCmsContent;
- const instrumentQuery=q.replace(/\bscalar\b/g,"skalar");
+ const instrumentQuery=q.replace(/\bscalar\b/g,"skalar").replace(/\bbottle[ -]roll test\b/g,"bottle roller");
  const localized=value=>typeof value==="string"?value:(value?.[locale]||value?.ru||"");
  const rows=services.map(s=>({name:localized(s.name),desc:localized(s.desc),href:"service.html?service="+encodeURIComponent(s.id)})).concat([
  {name:t("nav.quality"),desc:t("quality.body"),href:"index.html#quality"},

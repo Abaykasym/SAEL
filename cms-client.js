@@ -331,6 +331,7 @@
     }
   }
   const stockNames = {
+    "Бутылочный агитатор": { kg: "Бөтөлкө аралаштыргычы", en: "Bottle Roller" },
     "Анализаторы LECO": { kg: "LECO анализаторлору", en: "LECO analyzers" },
     "Спектрофотометры": { kg: "Спектрофотометрлер", en: "Spectrophotometers" },
     "Лабораторные весы": { kg: "Лабораториялык таразалар", en: "Laboratory balances" },
@@ -366,6 +367,9 @@
           } else if (src === "assets/source-sael/photos/merck-millipore.webp") {
             image.width = 1447;
             image.height = 1087;
+          } else if (src === "assets/equipment/bottle-roller.webp") {
+            image.width = 1448;
+            image.height = 1086;
           }
           image.src = src;
           card.append(image);

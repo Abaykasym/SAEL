@@ -52,12 +52,14 @@ function menuMarkup(items, lang, extra = "") {
 }
 function equipmentMarkup(items, lang, about = false) {
   const stockNames = {
+    "Бутылочный агитатор": { kg: "Бөтөлкө аралаштыргычы", en: "Bottle Roller" },
     "Анализаторы LECO": { kg: "LECO анализаторлору", en: "LECO analyzers" },
     "Спектрофотометры": { kg: "Спектрофотометрлер", en: "Spectrophotometers" },
     "Лабораторные весы": { kg: "Лабораториялык таразалар", en: "Laboratory balances" },
     "Электронные весы": { kg: "Электрондук таразалар", en: "Electronic balances" }
   };
   const photoDimensions = {
+    "/assets/equipment/bottle-roller.webp": ' width="1448" height="1086"',
     "/assets/source-sael/photos/zetium-minerals.webp": ' width="774" height="1089"',
     "/assets/source-sael/photos/merck-millipore.webp": ' width="1447" height="1087"'
   };

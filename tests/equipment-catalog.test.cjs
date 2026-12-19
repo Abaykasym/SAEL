@@ -42,7 +42,7 @@ test("existing workers upgrade the equipment once, preserving editorial changes 
   for (const { content, revision } of snapshots) {
     assert.equal(revision, 11);
     assert.equal(content.equipment[0].id, "equipment-zetium");
-    assert.deepEqual(content.equipment.map(row => row.id), ["equipment-zetium", "equipment-agilent-7850", "equipment-skalar-san-plus", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson", "kept"]);
+    assert.deepEqual(content.equipment.map(row => row.id), ["equipment-zetium", "equipment-agilent-7850", "equipment-skalar-san-plus", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson", "equipment-bottle-roller", "kept"]);
     const merck = content.equipment.find(row => row.id === "equipment-millipore");
     assert.equal(merck.status, "draft");
     assert.equal(merck.description.en, "Edited model description");
@@ -84,9 +84,9 @@ test("revision one gains the Merck photo and retires catalogue links without rec
   await fs.writeFile(path.join(cms.dataDir, "content.json"), JSON.stringify({ schemaVersion: 1, revision: 15, equipmentRevision: 1, content: original }));
   const state = await cms.getContent();
   assert.equal(state.revision, 16);
-  assert.equal(state.equipmentRevision, 5);
+  assert.equal(state.equipmentRevision, 6);
   const expected = structuredClone(original);
-  expected.equipment.push(...seed.equipment.slice(1, 3));
+  expected.equipment.push(...seed.equipment.slice(1, 3), seed.equipment.find(row => row.id === "equipment-bottle-roller"));
   expected.equipment[1].image = merckPhoto;
   delete expected.equipment[1].url;
   assert.deepEqual(state.content, expected);
@@ -110,19 +110,19 @@ test("revision one gains the Merck photo and retires catalogue links without rec
 
 test("revision two gains missing photos only on matching equipment and keeps later edits", () => {
   const content = structuredClone(seed);
-  content.equipment = content.equipment.slice(5);
+  content.equipment = content.equipment.slice(5).filter(row => row.id !== "equipment-bottle-roller");
   for (const row of content.equipment) delete row.image;
-  content.equipment[0].image = "uploads/custom.webp";
-  content.equipment[1].model = "Replaced";
-  content.equipment[2].manufacturer = "Other";
+  const [custom, renamed, otherBrand, cleared] = content.equipment;
+  custom.image = "uploads/custom.webp";
+  renamed.model = "Replaced";
+  otherBrand.manufacturer = "Other";
   updateEquipmentCatalog(content, seed, 2);
-  assert.equal(content.equipment.length, 11);
-  assert.equal(content.equipment[0].image, "uploads/custom.webp");
-  assert(!content.equipment[1].image && !content.equipment[2].image);
-  assert(content.equipment.slice(3).every(row => row.image));
-  content.equipment[3].image = "";
+  assert.equal(content.equipment.length, 12);
+  assert.equal(custom.image, "uploads/custom.webp");
+  assert.deepEqual(content.equipment.filter(row => !row.image), [renamed, otherBrand]);
+  cleared.image = "";
   updateEquipmentCatalog(content, seed, 3);
-  assert.equal(content.equipment[3].image, "");
+  assert.equal(content.equipment.find(row => row.id === cleared.id).image, "");
 });
 
 test("revision three replaces five stock photographs, preserving custom images and captions", () => {
@@ -175,6 +175,24 @@ test("revision four adds two instruments once and preserves the 7800 and unpubli
   assert.deepEqual(manual, saved);
 });
 
+test("revision five adds only the bottle roller and respects manual entries and removals", () => {
+  const id = "equipment-bottle-roller";
+  const previous = structuredClone(seed);
+  previous.equipment = previous.equipment.filter(row => row.id !== id);
+  const upgraded = structuredClone(previous);
+  updateEquipmentCatalog(upgraded, seed, 5);
+  assert.deepEqual(upgraded, seed);
+  updateEquipmentCatalog(upgraded, seed, 5);
+  assert.deepEqual(upgraded, seed);
+  const edited = structuredClone(previous);
+  edited.equipment.push({ id: "local", model: "Bottle Roller", status: "draft", image: "uploads/custom.webp" });
+  const saved = structuredClone(edited);
+  updateEquipmentCatalog(edited, seed, 5);
+  assert.deepEqual(edited, saved);
+  updateEquipmentCatalog(previous, seed, 6);
+  assert(!previous.equipment.some(row => row.id === id));
+});
+
 test("home and inventory show the instrument photos without catalogue links in every language", async () => {
   const content = structuredClone(seed);
   content.equipment.find(row => row.id === "equipment-millipore").url = oldMerckCatalog;
@@ -196,7 +214,12 @@ test("home and inventory show the instrument photos without catalogue links in e
       assert.match(html, /Knelson/);
       assert.match(html, /class="equipment-photo" src="\/assets\/source-sael\/photos\/merck-millipore\.webp" alt="H₂O · Merck Millipore" width="1447" height="1087"/);
       const images = [...html.matchAll(/class="equipment-photo" src="([^"]+)" alt="[^"]+"/g)].map(match => match[1]);
-      assert.equal(images.length, id === "home" ? 9 : 14);
+      assert.equal(images.length, id === "home" ? 10 : 15);
+      const roller = content.equipment.find(row => row.id === "equipment-bottle-roller");
+      const title = {ru:"Бутылочный агитатор", kg:"Бөтөлкө аралаштыргычы", en:"Bottle Roller"}[lang];
+      assert(html.includes("<h3>" + title + "</h3>"));
+      assert(html.includes('src="/' + roller.image + '" alt="BR · ' + title + '"'));
+      assert(html.includes(roller.description[lang]) && html.includes(roller.caption[lang]));
       for (const model of ["Agilent 7850", "Skalar SAN++"]) {
         assert(html.includes("<h3>" + model + "</h3>"));
         assert(html.includes(seed.equipment.find(row => row.model === model).description[lang]));

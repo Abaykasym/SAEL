@@ -1,7 +1,7 @@
 "use strict";
 
 const legacy = require("./cms-equipment-legacy.json");
-const EQUIPMENT_REVISION = 5;
+const EQUIPMENT_REVISION = 6;
 const additions = ["equipment-zetium", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson"];
 const normalize = value => String(value || "").toLowerCase().replace(/[\s.·‐‑–—-]+/g, "");
 const retiredModels = new Set(["optima5300dv", "elandrce", "aanalyst400"]);
@@ -115,6 +115,16 @@ function addLabInstruments(items, defaults) {
   items.splice(featured < 0 ? items.length : featured + 1, 0, ...additions);
 }
 
+function addBottleRoller(items, defaults) {
+  const roller = defaults.find(item => item.id === "equipment-bottle-roller");
+  if (!items.length || !roller) return;
+  // A manually entered model, including a draft, takes precedence.
+  const names = new Set(["бутылочныйагитатор", "бөтөлкөаралаштыргычы", "bottleroller", "bottlerolltest"]);
+  if (items.some(item => item.id === roller.id || names.has(normalize(item.model)))) return;
+  const knelson = items.findIndex(item => item.id === "equipment-knelson");
+  items.splice(knelson < 0 ? items.length : knelson + 1, 0, structuredClone(roller));
+}
+
 function updateEquipmentCatalog(content, seed, previousRevision = 0) {
   if (previousRevision < 1) installInitialCatalog(content, seed);
   if (previousRevision < 2) {
@@ -146,6 +156,7 @@ function updateEquipmentCatalog(content, seed, previousRevision = 0) {
     }
   }
   if (previousRevision < 5) addLabInstruments(content.equipment, seed.equipment);
+  if (previousRevision < 6) addBottleRoller(content.equipment, seed.equipment);
 }
 
 module.exports = { updateEquipmentCatalog, EQUIPMENT_REVISION };
