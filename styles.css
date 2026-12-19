@@ -212,6 +212,19 @@ h2 { margin-bottom: 15px; font-size: clamp(34px, 4vw, 51px); line-height: 1.08; 
 
 .equipment-section { background: var(--white); }
 .equipment-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+/* Balance the rows following the full-width Zetium card as the catalogue changes. */
+@media (min-width: 901px) {
+  :is(.equipment-grid, .about-equipment-grid):has(> .equipment-featured:first-child) {
+    grid-template-columns: repeat(6,minmax(0,1fr));
+  }
+  :is(.equipment-grid, .about-equipment-grid):has(> .equipment-featured:first-child) > :not(.equipment-featured) {
+    grid-column: span 2;
+  }
+  :is(.equipment-grid, .about-equipment-grid):has(> .equipment-featured:first-child):has(> :nth-child(3n):last-child) > :nth-child(n+2):nth-child(-n+3),
+  :is(.equipment-grid, .about-equipment-grid):has(> .equipment-featured:first-child):has(> :nth-child(3n+5):last-child) > :is(:nth-child(2), :nth-child(3), :nth-last-child(-n+2)) {
+    grid-column: span 3;
+  }
+}
 .equipment-card { min-width: 0; padding: 22px 20px; border: 1px solid var(--line); background: #FFFFFF; }
 .equip-index { color: var(--brand-red-deep); font-size: 8px; font-weight: 800; letter-spacing: .11em; }
 .equipment-card h3 { margin: 0 0 6px; font-family: Georgia, serif; font-size: 24px; font-weight: 500; }

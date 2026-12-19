@@ -157,6 +157,32 @@ const equipmentCatalog = [
     "showOnHome": true
   },
   {
+    "id": "equipment-agilent-7850",
+    "type": "ICP-MS",
+    "model": "Agilent 7850",
+    "manufacturer": "Agilent Technologies",
+    "description": {
+      "ru": "Масс-спектрометр с индуктивно связанной плазмой определяет следовые концентрации металлов и других элементов в воде и подготовленных растворах.",
+      "kg": "Индуктивдүү байланышкан плазмалуу масс-спектрометр суудагы жана даярдалган эритмелердеги металлдардын жана башка элементтердин өтө төмөн концентрацияларын аныктайт.",
+      "en": "This inductively coupled plasma mass spectrometer measures trace concentrations of metals and other elements in water and prepared solutions."
+    },
+    "showOnHome": true,
+    "image": "assets/equipment/agilent-7850.webp"
+  },
+  {
+    "id": "equipment-skalar-san-plus",
+    "type": "CFA",
+    "model": "Skalar SAN++",
+    "manufacturer": "Skalar",
+    "description": {
+      "ru": "В непрерывном потоке анализатор смешивает пробы воды с реагентами и автоматически определяет концентрацию заданного вещества в каждой пробе.",
+      "kg": "Автоматтык анализатор суунун үлгүлөрүн үзгүлтүксүз агымда реагенттер менен аралаштырып, ар бир үлгүдөгү заттардын концентрациясын өлчөйт.",
+      "en": "This automated continuous flow analyser mixes water samples with reagents and measures the concentration of target compounds in each sample."
+    },
+    "showOnHome": true,
+    "image": "assets/equipment/skalar-san-plus.webp"
+  },
+  {
     "id": "equipment-gc-ms",
     "type": "GC-MS",
     "model": "GC-MS",
@@ -601,6 +627,7 @@ function renderPrice() {
 function renderSearchResults() {
  const input=document.getElementById("site-search"),target=document.getElementById("search-results");if(!target)return;
  const q=input?input.value.trim().toLowerCase():"",content=window.saelCmsContent;
+ const instrumentQuery=q.replace(/\bscalar\b/g,"skalar");
  const localized=value=>typeof value==="string"?value:(value?.[locale]||value?.ru||"");
  const rows=services.map(s=>({name:localized(s.name),desc:localized(s.desc),href:"service.html?service="+encodeURIComponent(s.id)})).concat([
  {name:t("nav.quality"),desc:t("quality.body"),href:"index.html#quality"},
@@ -612,8 +639,9 @@ function renderSearchResults() {
  (content?.equipment||equipmentCatalog).filter(e=>e.status!=="draft"&&e.enabled!==false).map(e=>({
    name:window.saelEquipmentName?.(e.model,locale)||e.model,
    desc:[e.type,e.type!==e.manufacturer&&(window.saelEquipmentName?.(e.manufacturer,locale)||e.manufacturer),localized(e.description),localized(e.caption)].filter(Boolean).join(" · "),
-   href:"about.html#equipment"
- }))).filter(x=>!q||(x.name+" "+x.desc).toLowerCase().includes(q));
+   href:servedLocale?window.saelRoutes.address({kind:"about"},locale)+"#equipment":"about.html#equipment",
+   instrument:true
+ }))).filter(x=>!q||(x.name+" "+x.desc).toLowerCase().includes(x.instrument?instrumentQuery:q));
  target.innerHTML=rows.length?rows.slice(0,12).map(x=>'<a class="search-result" href="'+escapeText(x.href)+'">'+escapeText(x.name)+'<span>'+escapeText(x.desc)+'</span></a>').join(""):'<p class="search-empty">'+t("search.empty")+'</p>';
 }
 const servicePageUi = {

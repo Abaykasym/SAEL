@@ -42,11 +42,12 @@ test("existing workers upgrade the equipment once, preserving editorial changes 
   for (const { content, revision } of snapshots) {
     assert.equal(revision, 11);
     assert.equal(content.equipment[0].id, "equipment-zetium");
-    assert.deepEqual(content.equipment.map(row => row.id), ["equipment-zetium", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson", "kept"]);
-    assert.equal(content.equipment[2].status, "draft");
-    assert.equal(content.equipment[2].description.en, "Edited model description");
-    assert.equal(content.equipment[2].image, merckPhoto);
-    assert.ok(!Object.hasOwn(content.equipment[2], "url"));
+    assert.deepEqual(content.equipment.map(row => row.id), ["equipment-zetium", "equipment-agilent-7850", "equipment-skalar-san-plus", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson", "kept"]);
+    const merck = content.equipment.find(row => row.id === "equipment-millipore");
+    assert.equal(merck.status, "draft");
+    assert.equal(merck.description.en, "Edited model description");
+    assert.equal(merck.image, merckPhoto);
+    assert.ok(!Object.hasOwn(merck, "url"));
     assert.equal(content.copy.ru["equipment.intro"], seed.copy.ru["equipment.intro"]);
     assert.equal(content.copy.en["equipment.intro"], "Custom equipment introduction");
     assert.equal(content.aboutContent.kg.equipmentIntro, seed.aboutContent.kg.equipmentIntro);
@@ -83,8 +84,9 @@ test("revision one gains the Merck photo and retires catalogue links without rec
   await fs.writeFile(path.join(cms.dataDir, "content.json"), JSON.stringify({ schemaVersion: 1, revision: 15, equipmentRevision: 1, content: original }));
   const state = await cms.getContent();
   assert.equal(state.revision, 16);
-  assert.equal(state.equipmentRevision, 4);
+  assert.equal(state.equipmentRevision, 5);
   const expected = structuredClone(original);
+  expected.equipment.push(...seed.equipment.slice(1, 3));
   expected.equipment[1].image = merckPhoto;
   delete expected.equipment[1].url;
   assert.deepEqual(state.content, expected);
@@ -108,13 +110,13 @@ test("revision one gains the Merck photo and retires catalogue links without rec
 
 test("revision two gains missing photos only on matching equipment and keeps later edits", () => {
   const content = structuredClone(seed);
-  content.equipment = content.equipment.slice(3);
+  content.equipment = content.equipment.slice(5);
   for (const row of content.equipment) delete row.image;
   content.equipment[0].image = "uploads/custom.webp";
   content.equipment[1].model = "Replaced";
   content.equipment[2].manufacturer = "Other";
   updateEquipmentCatalog(content, seed, 2);
-  assert.equal(content.equipment.length, 9);
+  assert.equal(content.equipment.length, 11);
   assert.equal(content.equipment[0].image, "uploads/custom.webp");
   assert(!content.equipment[1].image && !content.equipment[2].image);
   assert(content.equipment.slice(3).every(row => row.image));
@@ -153,6 +155,26 @@ test("revision three replaces five stock photographs, preserving custom images a
   assert.deepEqual(custom, saved);
 });
 
+test("revision four adds two instruments once and preserves the 7800 and unpublished custom cards", () => {
+  const content = structuredClone(seed);
+  const [agilent, skalar] = content.equipment.splice(1, 2);
+  const manual = structuredClone(content);
+  updateEquipmentCatalog(content, seed, 4);
+  assert.deepEqual(content, seed);
+  updateEquipmentCatalog(content, seed, 4);
+  assert.deepEqual(content, seed);
+  content.equipment.splice(1, 2);
+  updateEquipmentCatalog(content, seed, 5);
+  assert.deepEqual(content, manual);
+  manual.equipment.push(
+    { ...agilent, id: "custom-7850", model: "7850 ICP-MS", image: "uploads/lab.webp" },
+    { ...skalar, id: "custom-san", model: "Scalar SAN++", status: "draft" }
+  );
+  const saved = structuredClone(manual);
+  updateEquipmentCatalog(manual, seed, 4);
+  assert.deepEqual(manual, saved);
+});
+
 test("home and inventory show the instrument photos without catalogue links in every language", async () => {
   const content = structuredClone(seed);
   content.equipment.find(row => row.id === "equipment-millipore").url = oldMerckCatalog;
@@ -174,9 +196,13 @@ test("home and inventory show the instrument photos without catalogue links in e
       assert.match(html, /Knelson/);
       assert.match(html, /class="equipment-photo" src="\/assets\/source-sael\/photos\/merck-millipore\.webp" alt="H₂O · Merck Millipore" width="1447" height="1087"/);
       const images = [...html.matchAll(/class="equipment-photo" src="([^"]+)" alt="[^"]+"/g)].map(match => match[1]);
-      assert.equal(images.length, id === "home" ? 7 : 12);
+      assert.equal(images.length, id === "home" ? 9 : 14);
+      for (const model of ["Agilent 7850", "Skalar SAN++"]) {
+        assert(html.includes("<h3>" + model + "</h3>"));
+        assert(html.includes(seed.equipment.find(row => row.model === model).description[lang]));
+      }
       assert.equal(new Set(images).size, images.length);
-      for (const name of ["perkinelmer-clarus", "outotec-labcell", "product-agilent-7800"]) {
+      for (const name of ["perkinelmer-clarus", "outotec-labcell", "product-agilent-7800", "agilent-7850", "skalar-san-plus"]) {
         assert(images.includes("/assets/equipment/" + name + ".webp"));
       }
       if (id === "about") {

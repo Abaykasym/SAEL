@@ -85,6 +85,7 @@ const PUBLIC_FILES = new Map([
   ["/assets/source-sael/photos/zetium-minerals.webp", ["assets/source-sael/photos/zetium-minerals.webp", "image/webp"]],
   ["/assets/source-sael/photos/merck-millipore.webp", ["assets/source-sael/photos/merck-millipore.webp", "image/webp"]],
   ...[
+    "agilent-7850", "skalar-san-plus",
     "gc-ms-perkinelmer", "outotec", "knelson", "agilent-icp-oes", "agilent-7800",
     "agilent-240aa", "leco-lab", "product-dionex-ics-1000", "product-hach", "balance",
     "perkinelmer-clarus", "outotec-labcell", "product-agilent-7800", "product-leco-sc144dr", "product-mettler-ms204ts"

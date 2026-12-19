@@ -1,7 +1,7 @@
 "use strict";
 
 const legacy = require("./cms-equipment-legacy.json");
-const EQUIPMENT_REVISION = 4;
+const EQUIPMENT_REVISION = 5;
 const additions = ["equipment-zetium", "equipment-gc-ms", "equipment-millipore", "equipment-flotation", "equipment-knelson"];
 const normalize = value => String(value || "").toLowerCase().replace(/[\s.·‐‑–—-]+/g, "");
 const retiredModels = new Set(["optima5300dv", "elandrce", "aanalyst400"]);
@@ -93,6 +93,28 @@ const previousLecoCaption = {
   en: "LECO instrument room at SAEL"
 };
 
+// Match cards entered manually before the new lab photographs arrived, including drafts.
+function addLabInstruments(items, defaults) {
+  if (!items.length) return;
+  const additions = [];
+  for (const id of ["equipment-agilent-7850", "equipment-skalar-san-plus"]) {
+    const row = defaults.find(item => item.id === id);
+    if (!row) continue;
+    const alreadyListed = items.some(item => {
+      if (item.id === id) return true;
+      const model = normalize(item.model).replace(/^scalar/, "skalar");
+      const brand = normalize(item.manufacturer).replace(/^scalar/, "skalar");
+      if (id === "equipment-agilent-7850") {
+        return /^(agilent)?7850(icpms)?$/.test(model) && (model.startsWith("agilent") || brand.startsWith("agilent"));
+      }
+      return model === "skalarsan++" || (brand.startsWith("skalar") && model === "san++");
+    });
+    if (!alreadyListed) additions.push(structuredClone(row));
+  }
+  const featured = items.findIndex(item => item.id === "equipment-zetium");
+  items.splice(featured < 0 ? items.length : featured + 1, 0, ...additions);
+}
+
 function updateEquipmentCatalog(content, seed, previousRevision = 0) {
   if (previousRevision < 1) installInitialCatalog(content, seed);
   if (previousRevision < 2) {
@@ -123,6 +145,7 @@ function updateEquipmentCatalog(content, seed, previousRevision = 0) {
       }
     }
   }
+  if (previousRevision < 5) addLabInstruments(content.equipment, seed.equipment);
 }
 
 module.exports = { updateEquipmentCatalog, EQUIPMENT_REVISION };

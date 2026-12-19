@@ -90,7 +90,7 @@ scenario("equipment photos load on the home page and full inventory in each lang
   const page = await browser.newPage();
   for (const [lang, width] of [["ru", 1440], ["kg", 360], ["en", 768]]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const [suffix, count] of [["", 7], ["about/", 12]]) {
+    for (const [suffix, count] of [["", 9], ["about/", 14]]) {
       await visit(page, "/" + lang + "/" + suffix + "#equipment");
       const photos = page.locator("#equipment .equipment-photo");
       await photos.nth(count - 1).waitFor();
@@ -107,6 +107,15 @@ scenario("equipment photos load on the home page and full inventory in each lang
       if (process.env.SAEL_SCREENSHOTS && lang === "ru") await page.locator("#equipment").screenshot({
         path: path.join(process.env.SAEL_SCREENSHOTS, suffix ? "inventory.png" : "home.png")
       });
+      if (!suffix) {
+        await page.locator(".search-open").evaluate(button => button.click());
+        for (const [query, name] of [["Scalar SAN++", "Skalar SAN++"], ["Agilent 7850 ICP-MS", "Agilent 7850"]]) {
+          await page.locator("#site-search").fill(query);
+          const result = page.locator("#search-results a").filter({ hasText: name });
+          assert.equal(await result.getAttribute("href", { timeout: 2000 }), "/" + lang + "/about/#equipment");
+        }
+        await page.keyboard.press("Escape");
+      }
     }
   }
 });
